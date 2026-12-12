@@ -1,0 +1,138 @@
+name: Verify spes-v1 33.0 SELinux and FCM 4 VINTF
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-selinux-vintf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install secilc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y secilc python3
+
+      - name: Extract 33.0 CIL and VINTF inputs
+        run: |
+          mkdir -p work_check out
+          tar -xzf research/spes-v1-compat/cil-vintf-inputs.tar.gz -C work_check
+          ls -la work_check/vendor/etc/selinux work_check/system/system/etc/selinux/mapping
+
+      - name: Run secilc strict mode (no -N) and runtime mode (-N)
+        run: |
+          set +e
+          python3 tools/check_policy.py --secilc /usr/bin/secilc work_check/system work_check/vendor out/strict
+          strict_rc=$?
+          echo "strict_rc=$strict_rc"
+          python3 tools/check_policy.py --secilc /usr/bin/secilc --runtime-mode work_check/system work_check/vendor out/runtime
+          runtime_rc=$?
+          echo "runtime_rc=$runtime_rc"
+          python3 tools/analyze_selinux_neverallow.py --log out/strict/compiler.log --output out/neverallow-analysis.json
+          echo "=== strict policy-check.json ==="
+          cat out/strict/policy-check.json
+          echo "=== runtime policy-check.json ==="
+          cat out/runtime/policy-check.json
+          echo "=== strict compiler.log (first 60 lines) ==="
+          head -n 60 out/strict/compiler.log || true
+          echo "=== runtime compiler.log (first 40 lines) ==="
+          head -n 40 out/runtime/compiler.log || true
+
+      - name: Run FCM 4 VINTF HAL matrix check
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, xml.etree.ElementTree as ET
+
+          vendor_dir = pathlib.Path('work_check/vendor/etc/vintf')
+          matrix_path = pathlib.Path('work_check/system/system/etc/vintf/compatibility_matrix.4.xml')
+
+          # Collect all vendor HALs from manifest.xml + manifest/*.xml
+          provided = {}  # name -> set of (major, minor)
+          v_files = [vendor_dir / 'manifest.xml'] + sorted((vendor_dir / 'manifest').glob('*.xml'))
+          target_level = None
+          for vf in v_files:
+              if not vf.is_file():
+                  continue
+              root = ET.parse(vf).getroot()
+              if vf.name == 'manifest.xml' and 'target-level' in root.attrib:
+                  target_level = root.attrib['target-level']
+              for hal in root.findall('hal'):
+                  hname = hal.findtext('name')
+                  if not hname:
+                      continue
+                  vers = provided.setdefault(hname, set())
+                  for v in hal.findall('version'):
+                      if v.text and '.' in v.text:
+                          maj, mn = v.text.strip().split('.', 1)
+                          vers.add((int(maj), int(mn)))
+                  for fq in hal.findall('fqname'):
+                      if fq.text and fq.text.startswith('@') and '::' in fq.text:
+                          ver_s = fq.text[1:].split('::', 1)[0]
+                          if '.' in ver_s:
+                              maj, mn = ver_s.split('.', 1)
+                              vers.add((int(maj), int(mn)))
+
+          # Check required (non-optional) HALs in compatibility_matrix.4.xml
+          mroot = ET.parse(matrix_path).getroot()
+          required_checked = 0
+          missing_required = []
+          matched_required = []
+          for hal in mroot.findall('hal'):
+              optional = hal.attrib.get('optional', 'false').lower() == 'true'
+              hname = hal.findtext('name')
+              if not hname or optional:
+                  continue
+              required_checked += 1
+              want_ranges = []
+              for v in hal.findall('version'):
+                  txt = (v.text or '').strip()
+                  if '-' in txt:
+                      lo, hi = txt.split('-', 1)
+                      maj, mn_lo = lo.split('.', 1)
+                      mn_hi = hi.split('.', 1)[1] if '.' in hi else hi
+                      want_ranges.append((int(maj), int(mn_lo), int(mn_hi)))
+                  elif '.' in txt:
+                      maj, mn = txt.split('.', 1)
+                      want_ranges.append((int(maj), int(mn), int(mn)))
+              got = provided.get(hname, set())
+              ok = False
+              for gmaj, gmn in got:
+                  for wmaj, wlo, whi in want_ranges:
+                      if gmaj == wmaj and wlo <= gmn <= whi:
+                          ok = True
+              if ok:
+                  matched_required.append(hname)
+              else:
+                  missing_required.append({'hal': hname, 'wanted': want_ranges, 'provided': sorted(list(got))})
+
+          report = {
+              'vendor_target_level': target_level,
+              'vendor_manifest_files_count': len(v_files),
+              'vendor_provided_hal_count': len(provided),
+              'fcm4_required_hals_checked': required_checked,
+              'fcm4_required_hals_matched': len(matched_required),
+              'fcm4_missing_required': missing_required,
+              'fcm4_required_all_satisfied': len(missing_required) == 0,
+          }
+          pathlib.Path('out/vintf-fcm4-check.json').write_text(json.dumps(report, indent=2) + '\n')
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload 33.0 SELinux and FCM 4 VINTF verification reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayne-spes-v1-selinux-vintf-report
+          path: |
+            out/strict/policy-check.json
+            out/strict/compiler.log
+            out/runtime/policy-check.json
+            out/runtime/compiler.log
+            out/neverallow-analysis.json
+            out/vintf-fcm4-check.json
+          retention-days: 30
