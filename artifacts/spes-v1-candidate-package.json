@@ -1,0 +1,50 @@
+{
+  "schema": "wayne.spes-v1-release-summary.v1",
+  "release_name": "wayne-hyperos4-spes-v1-direct-upgrade",
+  "full_zip_bytes": 4391125253,
+  "parts": [
+    {
+      "name": "wayne-hyperos4-spes-v1-direct-upgrade.zip.001",
+      "size": 1900000000,
+      "sha256": "c90cd2dfa8e8947b678d0f953bd0b281911cc3e6a2bd0bb968a330889fca5045"
+    },
+    {
+      "name": "wayne-hyperos4-spes-v1-direct-upgrade.zip.002",
+      "size": 1900000000,
+      "sha256": "437c20bc956d34aaf219e1e17af9441e560838cfe6a55d7e6675dc3a7dcb574f"
+    },
+    {
+      "name": "wayne-hyperos4-spes-v1-direct-upgrade.zip.003",
+      "size": 591125253,
+      "sha256": "b3b4ca8ca1a14f73ad3328dd3b60719da8a5068f8fa33eaba26712ad512decf9"
+    }
+  ],
+  "images": {
+    "system.img": {
+      "partition": "system",
+      "filesystem": "erofs-lz4hc",
+      "size": 3165069312,
+      "limit_bytes": 3221225472,
+      "headroom_bytes": 56156160,
+      "sha256": "dce6682567b8a895ec3d0634c4a1fb50742d62ea043fdea3ad4c578cd263c26f"
+    },
+    "vendor.img": {
+      "partition": "vendor",
+      "filesystem": "ext4-stock-preserved",
+      "size": 2067247104,
+      "limit_bytes": 2147483648,
+      "headroom_bytes": 80236544,
+      "sha256": "07eb78b0b16b872c03a2002d2145706fbfcc52bb6d4a3cc89339f69e6c044c65"
+    },
+    "boot.img": {
+      "partition": "boot",
+      "filesystem": "android-boot-v0",
+      "size": 14839808,
+      "limit_bytes": 67108864,
+      "headroom_bytes": 52269056,
+      "sha256": "1dec9200f201d047ed74896c1940b6f0ea44557a96bb95eb3fccf205fa8e503e"
+    }
+  },
+  "crc_readback_verified": true,
+  "hardware_tested": false
+}
