@@ -94,17 +94,17 @@ jobs:
           cp out/arch/arm64/boot/Image.gz-dtb dist/Image.gz-dtb
           cp out/.config dist/kernel.config
           python3 - <<'PY'
-          import gzip, hashlib, json, pathlib, re, zlib
+          import hashlib, json, pathlib, re, zlib
           p = pathlib.Path('dist/Image.gz-dtb')
           blob = p.read_bytes()
           gz = blob.find(b'\x1f\x8b\x08')
           dec = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(blob[gz:])
           m = re.search(rb'Linux version [^\x00\n]{10,300}', dec)
-          ik = dec.find(b'IKCFG_ST')
-          ik_end = dec.find(b'IKCFG_ED', ik)
-          cfg = gzip.decompress(dec[ik+8:ik_end]).decode(errors='replace')
-          assert 'CONFIG_EROFS_FS=y' in cfg.splitlines(), 'IKCONFIG missing CONFIG_EROFS_FS=y'
-          assert 'CONFIG_EROFS_FS_ZIP=y' in cfg.splitlines(), 'IKCONFIG missing CONFIG_EROFS_FS_ZIP=y'
+          sysmap = pathlib.Path('out/System.map').read_text(errors='replace')
+          erofs_syms = [s for s in ('erofs_fs_type', 'erofs_read_super', 'z_erofs_decompress', 'erofs_xattr_security_handler') if s in sysmap]
+          assert 'erofs_fs_type' in sysmap, 'System.map missing erofs_fs_type'
+          assert 'z_erofs_decompress' in sysmap, 'System.map missing z_erofs_decompress'
+          assert pathlib.Path('out/fs/erofs/built-in.a').is_file(), 'out/fs/erofs/built-in.a missing'
           report = {
               'kernel_repo': 'https://github.com/LKDenchin/LKG_kernel_sdm660.git',
               'kernel_commit': 'b7c1d5ddd42ad80ff4c017a22ff8c6310b049895',
@@ -112,7 +112,8 @@ jobs:
               'banner': m.group(0).decode(errors='replace') if m else None,
               'size': len(blob),
               'sha256': hashlib.sha256(blob).hexdigest(),
-              'ikconfig_erofs_verified': True,
+              'erofs_symbols_verified': erofs_syms,
+              'erofs_builtin_archive_present': True,
               'hardware_tested': False,
           }
           pathlib.Path('dist/build-report.json').write_text(json.dumps(report, indent=2) + '\n')
