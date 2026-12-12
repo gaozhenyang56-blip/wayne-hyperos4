@@ -1,4 +1,4 @@
-name: Probe ReSukiSU + SUSFS variants on LKGeek 4.19.325
+name: Probe ReSukiSU v3.2.0 + SUSFS 4.19
 
 on:
   workflow_dispatch:
@@ -9,37 +9,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: main-manual
-            ref: main
-            extra: |
-              CONFIG_KSU_MANUAL_HOOK=y
-          - name: main-susfs-inline
-            ref: main
-            extra: |
-              CONFIG_KSU_SUSFS=y
-              CONFIG_KSU_SUSFS_SUS_PATH=y
-              CONFIG_KSU_SUSFS_SUS_MOUNT=y
-              CONFIG_KSU_SUSFS_SUS_KSTAT=y
-              CONFIG_KSU_SUSFS_SPOOF_UNAME=y
-              CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
-              CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
-              CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
-              CONFIG_KSU_SUSFS_SUS_MAP=y
-          - name: v3.2.0-manual-susfs
-            ref: v3.2.0
-            extra: |
-              CONFIG_KSU_MANUAL_HOOK=y
-              CONFIG_KSU_SUSFS=y
-          - name: v3.1.9-manual-susfs
-            ref: v3.1.9
-            extra: |
-              CONFIG_KSU_MANUAL_HOOK=y
-              CONFIG_KSU_SUSFS=y
+    timeout-minutes: 25
     env:
       KERNEL_REPO: https://github.com/LKDenchin/LKG_kernel_sdm660.git
       KERNEL_COMMIT: b7c1d5ddd42ad80ff4c017a22ff8c6310b049895
@@ -54,7 +24,7 @@ jobs:
           sudo apt-get install -y bc bison build-essential cpio curl flex libssl-dev libelf-dev patch \
             clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi python3
 
-      - name: Fetch kernel, ReSukiSU (${{ matrix.ref }}) and SUSFS kernel-4.19
+      - name: Fetch kernel, ReSukiSU v3.2.0, and SUSFS kernel-4.19
         run: |
           mkdir -p kernel_src
           git -C kernel_src init -q
@@ -62,52 +32,48 @@ jobs:
           git -C kernel_src fetch -q --depth 1 origin "$KERNEL_COMMIT"
           git -C kernel_src checkout -q FETCH_HEAD
           rm -rf kernel_src/drivers/kernelsu kernel_src/KernelSU
-          git clone -q --depth 1 --branch "${{ matrix.ref }}" https://github.com/ReSukiSU/ReSukiSU.git kernel_src/KernelSU
+          git clone -q --depth 1 --branch v3.2.0 https://github.com/ReSukiSU/ReSukiSU.git kernel_src/KernelSU
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
           grep -q 'kernelsu/' kernel_src/drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel_src/drivers/Makefile
+          # Guard MODULE_IMPORT_NS (introduced in Linux 5.4) for Linux 4.19
+          sed -i 's/^MODULE_IMPORT_NS(/#ifdef MODULE_IMPORT_NS\nMODULE_IMPORT_NS(/' kernel_src/KernelSU/kernel/ksu.c
+          sed -i '/^MODULE_IMPORT_NS(/a #endif' kernel_src/KernelSU/kernel/ksu.c
           git clone -q --depth 1 --branch kernel-4.19 https://gitlab.com/simonpunk/susfs4ksu.git susfs4ksu
           cp susfs4ksu/kernel_patches/fs/susfs.c kernel_src/fs/
           cp susfs4ksu/kernel_patches/include/linux/susfs*.h kernel_src/include/linux/
           (cd kernel_src && patch -p1 --fuzz=3 --forward < ../susfs4ksu/kernel_patches/50_add_susfs_in_kernel-4.19.patch > ../susfs-patch.log 2>&1 || true)
-          tail -n 5 susfs-patch.log
+          (cd kernel_src/KernelSU && patch -p1 --fuzz=3 --forward < ../../susfs4ksu/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch > ../../ksu-susfs-patch.log 2>&1 || true)
+          tail -n 10 susfs-patch.log
+          tail -n 10 ksu-susfs-patch.log
 
-      - name: Configure and compile drivers/kernelsu only
+      - name: Configure and compile drivers/kernelsu + fs/susfs.o
         run: |
           set +e
           M="make -C kernel_src O=$PWD/out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           mkdir -p out
           $M "$DEFCONFIG"
-          cat config/kernel-4.19-lkgeek-erofs.fragment >> out/.config
+          cat config/kernel-4.19-lkgeek-erofs-resukisu.fragment >> out/.config
           cat >> out/.config <<'EOF'
           CONFIG_EXPERT=y
           CONFIG_DEBUG_KERNEL=y
-          CONFIG_KALLSYMS=y
-          CONFIG_KALLSYMS_ALL=y
-          CONFIG_KSU=y
-          EOF
-          cat >> out/.config <<'EOF'
-          ${{ matrix.extra }}
           EOF
           $M olddefconfig > configure.log 2>&1
-          echo "=== resolved KSU/KALLSYMS/EROFS flags ==="
-          grep -E '^(CONFIG_KALLSYMS_ALL|CONFIG_DEBUG_KERNEL|CONFIG_KSU|CONFIG_EROFS_FS)=|^CONFIG_KSU_(MANUAL_HOOK|SUSFS)[A-Z_]*=' out/.config
+          grep -E '^(CONFIG_KALLSYMS_ALL|CONFIG_KSU|CONFIG_EROFS_FS)=|^CONFIG_KSU_(MANUAL_HOOK|SUSFS)[A-Z_]*=' out/.config
           $M prepare scripts > prepare.log 2>&1
-          echo "prepare rc=$?"
-          $M drivers/kernelsu/ > ksu-build.log 2>&1
+          $M -j"$(nproc)" drivers/kernelsu/ fs/susfs.o > ksu-build.log 2>&1
           echo "ksu-build rc=$?" | tee rc.txt
-          echo "=== KSU build log tail ==="
-          grep -nE '\*\*\*|error:|Error|SUSFS_VERSION|using ' ksu-build.log | head -n 25
-          tail -n 8 ksu-build.log
+          grep -nE '\*\*\*|error:|Error' ksu-build.log | head -n 30
+          tail -n 15 ksu-build.log
 
       - name: Upload probe logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: probe-${{ matrix.name }}
+          name: probe-v320-susfs
           path: |
             configure.log
-            prepare.log
             ksu-build.log
             susfs-patch.log
+            ksu-susfs-patch.log
             rc.txt
