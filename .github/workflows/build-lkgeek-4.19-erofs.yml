@@ -34,6 +34,12 @@ jobs:
           git -C kernel_src fetch --depth 1 origin "$KERNEL_COMMIT"
           git -C kernel_src checkout FETCH_HEAD
           git -C kernel_src rev-parse HEAD
+          if [ ! -f kernel_src/drivers/kernelsu/Kconfig ]; then
+            rm -rf kernel_src/drivers/kernelsu
+            mkdir -p kernel_src/drivers/kernelsu
+            printf '# Stub when building without external KernelSU checkout\n' > kernel_src/drivers/kernelsu/Kconfig
+            printf '# Empty Makefile stub\n' > kernel_src/drivers/kernelsu/Makefile
+          fi
 
       - name: Configure vendor/wayne-perf_defconfig + EROFS fragment
         run: |
