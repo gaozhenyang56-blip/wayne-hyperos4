@@ -1,0 +1,94 @@
+{
+  "schema": "wayne.readonly-device-sample.v1",
+  "sampled_utc": "2026-12-12T06:19:23.880733+00:00",
+  "read_only": true,
+  "flashing_performed": false,
+  "redacted": true,
+  "props": {
+    "ro.product.device": "wayne",
+    "ro.product.model": "MI 6X",
+    "ro.product.vendor.device": "wayne",
+    "ro.build.fingerprint": "Xiaomi/wayne/wayne:14/UKQ1.240624.001/OS3.0.120.0.ULKCNXM:user/release-keys",
+    "ro.build.version.release": "14",
+    "ro.boot.hardware": "qcom",
+    "ro.bootmode": "unknown",
+    "ro.boot.slot_suffix": "",
+    "ro.boot.dynamic_partitions": "",
+    "ro.crypto.state": "encrypted",
+    "ro.crypto.type": "",
+    "ro.vndk.version": "33"
+  },
+  "proc_version": "Linux version 4.19.325-LKGeek-perf (lkdenchin@Github-Action) (Android (13174946, +pgo, +bolt, +lto, +mlgo, based on r547379) clang version 20.0.0, LLD 20.0.0 (/mnt/disks/build-disk/src/android/llvm-r547379-release/out/llvm-project/llvm b718bcaf8c198c82f3021447d943401e3ab5bd54)) #1 SMP PREEMPT Wed Apr 22 14:35:22 UTC 2026",
+  "proc_cmdline": "rcupdate.rcu_normal_after_boot=1 rcu_nocbs=0-7 quiet noirqdebug nodebugmon androidboot.hardware=qcom user_debug=31 msm_rtb.filter=0x37 ehci-hcd.park=3 lpm_levels.sleep_disabled=1 service_locator.enable=1 androidboot.configfs=true androidboot.usbcontroller=a800000.dwc3 loop.max_part=7 printk.devkmsg=on usbcore.autosuspend=7 kpti=off buildvariant=user androidboot.selinux=permissive root=/dev/dm-0 dm=\"system none ro,0 1 android-verity /dev/mmcblk0p61\" androidboot.verifiedbootstate=orange androidboot.keymaster=1  androidboot.veritymode=enforcing androidboot.bootdevice=c0c4000.sdhci androidboot.serialno=<REDACTED> androidboot.cpuid=0xc61af334 androidboot.baseband=sdm mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_nt36672_tianma_fhd_video:config0:1:none:cfg:single_dsi androidboot.fpsensor=fpc androidboot.secureboot=1 androidboot.hwc=CN androidboot.hwversion=2.1.0 androidboot.hwlevel=MP androidboot.hwdevice=wayne",
+  "erofs_supported_runtime": true,
+  "kernel_config_summary": {
+    "CONFIG_EROFS_FS": "n",
+    "CONFIG_FS_ENCRYPTION": "y",
+    "CONFIG_CRYPTO_DEV_QCOM_ICE": "y",
+    "CONFIG_DM_DEFAULT_KEY": "y",
+    "CONFIG_ANDROID_BINDER_IPC": "y",
+    "CONFIG_SECURITY_SELINUX": "y",
+    "CONFIG_OVERLAY_FS": "y"
+  },
+  "vendor_sepolicy_version": "33.0",
+  "vendor_fstab_analysis": {
+    "userdata_entries": [
+      {
+        "src": "/dev/block/bootdevice/by-name/userdata",
+        "mnt_point": "/data",
+        "fs_type": "ext4",
+        "mnt_flags": "nodev,noatime,nosuid,barrier=0,noauto_da_alloc,discard,lazytime",
+        "fs_mgr_flags": "wait,check,quota,reservedsize=128M",
+        "has_fileencryption": false,
+        "has_encryptable": false,
+        "has_metadata_encryption": false,
+        "has_keydirectory_metadata": false
+      },
+      {
+        "src": "/dev/block/bootdevice/by-name/userdata",
+        "mnt_point": "/data",
+        "fs_type": "f2fs",
+        "mnt_flags": "nodev,noatime,nosuid,nodiratime,fsync_mode=nobarrier,background_gc=off",
+        "fs_mgr_flags": "wait,check,quota,reservedsize=128M",
+        "has_fileencryption": false,
+        "has_encryptable": false,
+        "has_metadata_encryption": false,
+        "has_keydirectory_metadata": false
+      }
+    ],
+    "has_metadata_mount": false
+  },
+  "partitions": {
+    "system": {
+      "node": "/dev/block/mmcblk0p61",
+      "reference_stock_bytes": 3221225472,
+      "actual_bytes": 3221225472,
+      "matches_stock_reference": true
+    },
+    "vendor": {
+      "node": "/dev/block/mmcblk0p62",
+      "reference_stock_bytes": 2147483648,
+      "actual_bytes": 2147483648,
+      "matches_stock_reference": true
+    },
+    "boot": {
+      "node": "/dev/block/mmcblk0p58",
+      "reference_stock_bytes": 67108864,
+      "actual_bytes": 67108864,
+      "matches_stock_reference": true
+    }
+  },
+  "by_name_listing_present": true,
+  "proc_mounts_present": true,
+  "logcat_excerpt": null,
+  "assessment": {
+    "is_wayne": true,
+    "is_non_ab": true,
+    "is_static_layout_prop": true,
+    "erofs_in_proc_filesystems": true,
+    "vendor_sepolicy_version": "33.0",
+    "matches_reference_sepolicy_202404": false,
+    "all_stock_partition_sizes_verified": true,
+    "root_shell_available": true
+  }
+}
