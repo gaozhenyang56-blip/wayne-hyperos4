@@ -14,11 +14,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build secilc 3.8.1 (supports Android 17 nlmsg permissionx)
+      - name: Build latest secilc from SELinuxProject/selinux main (supports Android 17 nlmsg permissionx)
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential flex bison git python3 pkg-config
-          git clone --depth 1 --branch 3.8.1 https://github.com/SELinuxProject/selinux.git selinux_src
+          git clone --depth 1 https://github.com/SELinuxProject/selinux.git selinux_src
           make -C selinux_src/libsepol -j"$(nproc)" DESTDIR="$PWD/selinux_inst" install
           make -C selinux_src/secilc -j"$(nproc)" \
             CFLAGS="-I$PWD/selinux_inst/usr/include" \
@@ -26,7 +26,7 @@ jobs:
             DESTDIR="$PWD/selinux_inst" secilc
           mkdir -p "$PWD/selinux_inst/usr/bin"
           cp selinux_src/secilc/secilc "$PWD/selinux_inst/usr/bin/secilc"
-          ls -lh "$PWD/selinux_inst/usr/bin/secilc"
+          ldd "$PWD/selinux_inst/usr/bin/secilc"
 
       - name: Extract 33.0 CIL and VINTF inputs
         run: |
@@ -34,9 +34,10 @@ jobs:
           tar -xzf research/spes-v1-compat/cil-vintf-inputs.tar.gz -C work_check
           ls -la work_check/vendor/etc/selinux work_check/system/system/etc/selinux/mapping
 
-      - name: Run secilc 3.8.1 strict mode (no -N) and runtime mode (-N)
+      - name: Run secilc strict mode (no -N) and runtime mode (-N)
         run: |
           set +e
+          export LD_LIBRARY_PATH="$PWD/selinux_inst/usr/lib:${LD_LIBRARY_PATH:-}"
           SECILC="$PWD/selinux_inst/usr/bin/secilc"
           python3 tools/check_policy.py --secilc "$SECILC" work_check/system work_check/vendor out/strict
           strict_rc=$?
