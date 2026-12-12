@@ -35,22 +35,14 @@ jobs:
           git -C kernel_src checkout FETCH_HEAD
           git -C kernel_src rev-parse HEAD
 
-      - name: Integrate SukiSU-Ultra (builtin) and SUSFS (kernel-4.19)
+      - name: Integrate LKDenchin/rsuntk-KernelSU (susfs-v1.5.5) and SUSFS (kernel-4.19)
         run: |
           rm -rf kernel_src/drivers/kernelsu kernel_src/KernelSU
-          git clone --depth 1 --branch builtin https://github.com/SukiSU-Ultra/SukiSU-Ultra.git kernel_src/KernelSU
+          git clone --depth 1 --branch susfs-v1.5.5 https://github.com/LKDenchin/rsuntk-KernelSU.git kernel_src/KernelSU
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
           grep -q 'kernelsu/' kernel_src/drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel_src/drivers/Makefile
-          # Guard Linux 5.4+ MODULE_IMPORT_NS and Linux 5.10+ linux/static_call.h on Linux 4.19
-          if grep -q '^MODULE_IMPORT_NS(' kernel_src/KernelSU/kernel/ksu.c; then
-            sed -i 's/^MODULE_IMPORT_NS(/#ifdef MODULE_IMPORT_NS\nMODULE_IMPORT_NS(/' kernel_src/KernelSU/kernel/ksu.c
-            sed -i '/^MODULE_IMPORT_NS(/a #endif' kernel_src/KernelSU/kernel/ksu.c
-          fi
-          if [ -f kernel_src/KernelSU/kernel/kernel_includes.h ]; then
-            sed -i 's|#include <linux/static_call.h>|#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)\n#include <linux/static_call.h>\n#endif|' kernel_src/KernelSU/kernel/kernel_includes.h
-          fi
           git clone --depth 1 --branch kernel-4.19 https://gitlab.com/simonpunk/susfs4ksu.git susfs4ksu
           cp susfs4ksu/kernel_patches/fs/susfs.c kernel_src/fs/
           cp susfs4ksu/kernel_patches/include/linux/susfs.h kernel_src/include/linux/
@@ -92,14 +84,12 @@ jobs:
               'CONFIG_EROFS_FS_XATTR=y',
               'CONFIG_EROFS_FS_SECURITY=y',
               'CONFIG_EROFS_FS_ZIP=y',
-              'CONFIG_KALLSYMS_ALL=y',
               'CONFIG_KSU=y',
               'CONFIG_KSU_SUSFS=y',
               'CONFIG_KSU_SUSFS_SUS_PATH=y',
               'CONFIG_KSU_SUSFS_SUS_MOUNT=y',
               'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y',
               'CONFIG_KSU_SUSFS_SPOOF_UNAME=y',
-              'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y',
           ]
           missing = [r for r in required if r not in cfg]
           if missing:
