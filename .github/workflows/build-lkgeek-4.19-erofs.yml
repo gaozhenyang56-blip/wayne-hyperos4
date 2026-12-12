@@ -46,16 +46,26 @@ jobs:
             printf '# Stub when building without external KernelSU checkout\n' > kernel_src/drivers/kernelsu/Kconfig
             printf '# Empty Makefile stub\n' > kernel_src/drivers/kernelsu/Makefile
           fi
-          # Fix duplicate 5.4.186 override in kernel/sys.c so bpfloader/netbpfload/netd see 5.10.186 (Android 17 requires >= 5.10)
+          # Fix BPF uname spoof to 5.10.226 (Android V+ requires 5.10.199+) and return -EINVAL on
+          # BPF_BTF_LOAD so libbpf skips BTF_KIND_VAR(14) unsupported on Linux 4.19 and loads maps cleanly.
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path('kernel_src/kernel/sys.c')
           src = p.read_text()
-          if '"5.4.186"' in src:
-              p.write_text(src.replace('"5.4.186"', '"5.10.186"'))
-              print('Patched kernel/sys.c BPF uname spoof: 5.4.186 -> 5.10.186')
-          else:
+          if '"5.4.186"' not in src:
               raise SystemExit('Expected "5.4.186" not found in kernel/sys.c')
+          src = src.replace('"5.4.186"', '"5.10.226"').replace('"5.10.186"', '"5.10.226"')
+          p.write_text(src)
+          print('Patched kernel/sys.c BPF uname spoof -> 5.10.226')
+
+          sc = pathlib.Path('kernel_src/kernel/bpf/syscall.c')
+          sc_src = sc.read_text()
+          old_btf = '\tcase BPF_BTF_LOAD:\n\t\terr = bpf_btf_load(&attr);\n\t\tbreak;'
+          new_btf = '\tcase BPF_BTF_LOAD:\n\t\terr = -EINVAL; /* 4.19 lacks BTF_KIND_VAR(14); force libbpf non-BTF fallback */\n\t\tbreak;'
+          if old_btf not in sc_src:
+              raise SystemExit('Expected BPF_BTF_LOAD case not found in kernel/bpf/syscall.c')
+          sc.write_text(sc_src.replace(old_btf, new_btf, 1))
+          print('Patched kernel/bpf/syscall.c BPF_BTF_LOAD -> -EINVAL')
           PY
           if [ "${{ inputs.force_selinux_permissive }}" = "true" ]; then
             python3 - <<'PY'
