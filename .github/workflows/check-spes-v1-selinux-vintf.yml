@@ -26,7 +26,7 @@ jobs:
             DESTDIR="$PWD/selinux_inst" secilc
           mkdir -p "$PWD/selinux_inst/usr/bin"
           cp selinux_src/secilc/secilc "$PWD/selinux_inst/usr/bin/secilc"
-          "$PWD/selinux_inst/usr/bin/secilc" --version
+          ls -lh "$PWD/selinux_inst/usr/bin/secilc"
 
       - name: Extract 33.0 CIL and VINTF inputs
         run: |
