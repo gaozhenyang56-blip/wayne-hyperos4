@@ -19,14 +19,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential flex bison git python3 pkg-config
           git clone --depth 1 https://github.com/SELinuxProject/selinux.git selinux_src
-          make -C selinux_src/libsepol -j"$(nproc)" DESTDIR="$PWD/selinux_inst" install
-          make -C selinux_src/secilc -j"$(nproc)" \
-            CFLAGS="-I$PWD/selinux_inst/usr/include" \
-            LDFLAGS="-L$PWD/selinux_inst/usr/lib -Wl,-rpath,$PWD/selinux_inst/usr/lib" \
-            DESTDIR="$PWD/selinux_inst" secilc
+          make -C selinux_src/libsepol/src -j"$(nproc)" libsepol.a
           mkdir -p "$PWD/selinux_inst/usr/bin"
-          cp selinux_src/secilc/secilc "$PWD/selinux_inst/usr/bin/secilc"
-          ldd "$PWD/selinux_inst/usr/bin/secilc"
+          gcc -O2 -I"$PWD/selinux_src/libsepol/include" \
+            selinux_src/secilc/secilc.c \
+            selinux_src/libsepol/src/libsepol.a \
+            -o "$PWD/selinux_inst/usr/bin/secilc"
+          strings "$PWD/selinux_inst/usr/bin/secilc" | grep -E '^nlmsg$' || true
 
       - name: Extract 33.0 CIL and VINTF inputs
         run: |
