@@ -35,19 +35,24 @@ jobs:
           git -C kernel_src checkout FETCH_HEAD
           git -C kernel_src rev-parse HEAD
 
-      - name: Integrate ReSukiSU and SUSFS (kernel-4.19)
+      - name: Integrate SukiSU-Ultra (builtin) and SUSFS (kernel-4.19)
         run: |
           rm -rf kernel_src/drivers/kernelsu kernel_src/KernelSU
-          git clone --depth 1 https://github.com/ReSukiSU/ReSukiSU.git kernel_src/KernelSU
+          git clone --depth 1 --branch builtin https://github.com/SukiSU-Ultra/SukiSU-Ultra.git kernel_src/KernelSU
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
           grep -q 'kernelsu/' kernel_src/drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel_src/drivers/Makefile
+          # Guard MODULE_IMPORT_NS (introduced in Linux 5.4) if present on Linux 4.19
+          if grep -q '^MODULE_IMPORT_NS(' kernel_src/KernelSU/kernel/ksu.c; then
+            sed -i 's/^MODULE_IMPORT_NS(/#ifdef MODULE_IMPORT_NS\nMODULE_IMPORT_NS(/' kernel_src/KernelSU/kernel/ksu.c
+            sed -i '/^MODULE_IMPORT_NS(/a #endif' kernel_src/KernelSU/kernel/ksu.c
+          fi
           git clone --depth 1 --branch kernel-4.19 https://gitlab.com/simonpunk/susfs4ksu.git susfs4ksu
           cp susfs4ksu/kernel_patches/fs/susfs.c kernel_src/fs/
           cp susfs4ksu/kernel_patches/include/linux/susfs.h kernel_src/include/linux/
           cp susfs4ksu/kernel_patches/include/linux/susfs_def.h kernel_src/include/linux/
-          # Apply SUSFS 4.19 kernel patch (report clearly if any hunk rejects)
+          # Apply SUSFS 4.19 kernel patch (already verified 0 rejected hunks on LKG_kernel_sdm660)
           (
             cd kernel_src
             patch -p1 --fuzz=3 --forward < ../susfs4ksu/kernel_patches/50_add_susfs_in_kernel-4.19.patch || {
