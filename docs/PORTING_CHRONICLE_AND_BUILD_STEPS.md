@@ -152,14 +152,22 @@ python tools/build_wayne_spes_system.py `
 - **根因**：从 `/sys/fs/pstore/console-ramoops-0` 抓到完整崩溃栈：`subsys0 (modem)` 本身配置为 `restart_level=RELATED`（正常应仅热重启基带而不重启手机），但系统开启了 `persist.vendor.ssr.enable_ramdumps=1` 并运行了高通调试进程 `vendor.ss_ramdump`（`/vendor/bin/subsystem_ramdump`）。基带复位时该进程读取 `/dev/ramdump_modem`，在内核 `ramdump_read+0x390/0x640 -> __memcpy+0x124/0x240` 中对未对齐的 `ioremap` 设备内存地址 `0xffffff8012b00015` 触发 **ARM64 对齐异常（`ESR=0x96000021`）**，导致 `Kernel panic - not syncing: Fatal exception` 整机重启！
 - **解决**：在 `tools/build_wayne_spes_system.py` 中写入 `persist.vendor.ssr.enable_ramdumps=0`，并在 `wayne_bringup_log.rc` 的 `post-fs-data` 及 `on property:init.svc.vendor.ss_ramdump=running` 中强制 `stop vendor.ss_ramdump`，彻底杜绝基带 SSR 引发整机内核 Panic。
 
+### 问题 15（已解决）：相机无法连接（`Number of camera devices: 0`）
+- **现象**：`cameraserver` 与 32 位 `vendor.camera-provider-2-4` 正常运行，内核 `v4l-subdev0..20`（`ISPIF / VFE / CPP / SENSOR_INIT`）均存在且权限为 `system:camera`，但 `mm-camera` 报 `sensor_init_probe: opening: `、`no ispif/isp subdev found!!!`、`no cpp device found`，最终 `QCamera2Factory: 0 camera devices detected!`。
+- **根因**：反汇编 `/vendor/lib/libmmcamera2_mct.so` 的 `mct_util_match_subdev_type`（文件偏移 `0x1e1e4`，22 字节 Thumb-2）以及 `libmmcamera2_iface_modules.so` 调用点后发现：
+  - `wayne` 原机 `vendor` 相机库按 Linux 4.4 格式传入 `expected_type = 0x10f00 | group_id`（如 `0x10f02` ISPIF、`0x10f03` VFE、`0x10f09` CPP、`0x10f0e` SENSOR_INIT）并与 `entity.type` 精确相等比较；
+  - 而 LKGeek 4.19 内核返回的是 Linux 4.19 标准格式：`entity.type = 0x20000`（`MEDIA_ENT_F_V4L2_SUBDEV_UNKNOWN`），子设备类型放在独立的 `entity.group_id`（`2/3/9/14`）中，导致所有子设备匹配恒返回 `0`！
+- **解决**：
+  - 将 `mct_util_match_subdev_type` 原地替换为精准 22 字节 Thumb-2 指令：当 `entity.type == 0x20000`（`lsrs r2, r1, #17` 非零）时比较 `entity.group_id == (expected_type & 0xFF)`，其余情况（如 `video0` `0x10001`）保持 `entity.type == expected_type`；
+  - 打包为 `/system/lib/libmmcamera2_mct_wayne.so`（SELinux 标签 `u:object_r:vendor_file:s0`），在 `post-fs` 阶段无损 `mount -o bind` 至 `/vendor/lib/libmmcamera2_mct.so` 并 `restart vendor.camera-provider-2-4`（不改动原机 `/vendor` 分区）。
+
 ---
 
-## 五、已知问题与正式版路线图（当前 `v1.3-desktop-booted`）
+## 五、正式版路线图
 
-- **已知待修问题**：
-  - **相机无法连接**：`android.hardware.camera.provider@2.4-service` 启动正常，内核 `v4l-subdev0..20`（含 `ISPIF/VFE/CPP/SENSOR_INIT`）均存在，但 `mm-camera` 上报 `sensor_init_probe: opening: ` / `no ispif/isp subdev found` 导致 `Number of camera devices: 0`，待下次连接真机进一步排查节点权限与 HAL 枚举逻辑。
+- **已同步改进**：在 `config/spes-trim-manifest.json` 恢复 `product/app/LatinImeGoogle`（Gboard 输入法），避免首次开机无输入法可用。
 - **正式版路线图**：
-  1. 修复相机 0 设备问题并完成全硬件实测（外置 eSIM/实体 SIM 通话与数据、蓝牙、指纹、声音、快充）；
+  1. 真机实测相机（前后摄预览/拍照/录像）、外置 eSIM/实体 SIM、蓝牙、指纹、声音与快充；
   2. 收集完整运行态 `avc: denied` 日志，编写零 `neverallow` 违规的最小 SELinux 规则；
   3. 恢复 100% 原版 `init.rc` 与 `hypsys_system.rc`，移除临时诊断脚本；
   4. 使用 `.github/workflows/build-lkgeek-4.19-erofs-resukisu.yml` 构建最终正式版内核（`SELinux Enforcing` + `CONFIG_NETFILTER_XT_TARGET_NFLOG=y` + `rsuntk-KernelSU` + `SUSFS v2.1.0`），目标通过 Momo 4.4.1 环境检测。

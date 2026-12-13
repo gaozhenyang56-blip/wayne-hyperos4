@@ -32,7 +32,6 @@
     "product/priv-app/MIUIAccessibility",
     "product/priv-app/Backup",
     "product/priv-app/MIUICloudBackup",
-    "product/app/LatinImeGoogle",
     "product/app/MiuiPasswords",
     "product/app/Healthkit",
     "product/app/MIUICloudService",
