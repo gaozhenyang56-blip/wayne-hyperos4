@@ -14,6 +14,9 @@
 
 ## 一、刷机包成分与来源清单（明确区分 HyperOS 2 / 原内核 / HyperOS 4 供体）
 
+> [!NOTE]
+> **上游来源与鸣谢**：本移植所沿用的小米 6X 原机 HyperOS 2 底包（`vendor` / DTB / `boot` 基线）以及 SDM660 Linux `4.19.325` 内核源码来源于酷安与 GitHub 开发者 **[LKDenchin](https://github.com/LKDenchin)** 与 **[LKGeek Team](https://github.com/LKGeek-Team)**（内核仓库：[LKDenchin/LKG_kernel_sdm660](https://github.com/LKDenchin/LKG_kernel_sdm660)）。
+
 本移植方案坚持 **“原厂静态分区 + 零改动原机 `vendor` + 最小化精准补丁”**，各部分来源如下：
 
 ### 1. 来自原机 HyperOS 2（`Hyper.OS.2.0.120.ULKCNXM.zip`）的部分

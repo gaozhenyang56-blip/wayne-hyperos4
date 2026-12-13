@@ -8,14 +8,17 @@
 > - ⚠️ **当前待修问题（Bring-up 阶段）**：开机完成后按电源键可唤醒系统（`mWakefulness=Awake`，`NotificationShade`/`StatusBar` 状态均为 `HAS_DRAWN`），但硬件背光 `Light id=0` 仍保持 `0` 且截屏全黑（正在定位 `DisplayPowerState`/`ScreenFadeAnim` 与缺失 `vendor.display.config@1.0.so`）。当前测试内核为临时 `SELinux Permissive`，正式版将切换为 `SELinux Enforcing` + `rsuntk-KernelSU` + `SUSFS v2.1.0`。
 
 - **完整刷机包下载（`boot` + `system` 分卷 + `SHA256SUMS.txt`）**：[GitHub Releases · `v1.2-bringup-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.2-bringup-booted)
-- **详细技术文档与刷入指南**：[docs/WAYNE_HYPEROS4_PORT_GUIDE.md](docs/WAYNE_HYPEROS4_PORT_GUIDE.md)
+- **一步一步构建教程与全流程排障实录**：[docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md](docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md)
+- **刷机包成分来源清单与刷入指南**：[docs/WAYNE_HYPEROS4_PORT_GUIDE.md](docs/WAYNE_HYPEROS4_PORT_GUIDE.md)
 - **历史旧路线归档**：[docs/README_LEGACY_MI8937.md](docs/README_LEGACY_MI8937.md)
 
 ---
 
 ## 一、刷机包成分来源（明确区分 HyperOS 2、原内核与 HyperOS 4 供体）
 
-### 1. 来自原机 HyperOS 2（`Hyper.OS.2.0.120.ULKCNXM.zip`）
+> **特别鸣谢 / 上游来源**：本移植所沿用的原机 HyperOS 2 底包（`vendor` / DTB / `boot` 基线）及 SDM660 Linux `4.19.325` 原内核来源于酷安与 GitHub 开发者 **[LKDenchin](https://github.com/LKDenchin)** 与 **[LKGeek Team](https://github.com/LKGeek-Team)**（内核源码仓库：[LKDenchin/LKG_kernel_sdm660](https://github.com/LKDenchin/LKG_kernel_sdm660)）。
+
+### 1. 来自原机 HyperOS 2（`Hyper.OS.2.0.120.ULKCNXM.zip`，来源：酷安 [LKDenchin](https://github.com/LKDenchin) / [LKGeek Team](https://github.com/LKGeek-Team)）
 - **整个 `vendor` 分区（0 字节修改，直接沿用原机分区）**：包含全部 SDM660 高通闭源驱动与 HAL：
   - 显示/图形：`android.hardware.graphics.composer@2.1-service`（HWC 2.1）、`vendor.qti.hardware.display.allocator-service`、`vendor.display.color@1.0-service`、Adreno 512 EGL/Vulkan/gralloc、`vendor/etc/displayconfig/display_id_0.xml`
   - 背光/电源：`android.hardware.lights-service.xiaomi_sdm660`（`/sys/class/leds/lcd-backlight/brightness`）、`android.hardware.power-service.xiaomi_sdm660-libperfmgr`、`vendor.qti.esepowermanager@1.1-service`

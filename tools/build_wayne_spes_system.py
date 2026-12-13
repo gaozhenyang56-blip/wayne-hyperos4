@@ -196,6 +196,7 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.surface_flinger.running_without_sync_framework',
             'ro.surface_flinger.has_wide_color_display',
             'ro.surface_flinger.has_HDR_display',
+            'ro.surface_flinger.use_color_management',
             'vendor.display.use_smooth_motion',
             'vendor.display.enable_dpps_dynamic_fps',
         }
@@ -228,6 +229,16 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.vendor.mi_sf.supported_automode_maxfps_list=60',
             'ro.vendor.mi_sf.skip_promtionfps_for_90hz=false',
             'ro.surface_flinger.use_content_detection_for_refresh_rate=false',
+            '# wayne Adreno 512 (Vulkan 1.0) + HWC 2.1 compositor & HWUI GLES fallback',
+            'debug.hwui.renderer=skiagl',
+            'ro.hwui.use_vulkan=false',
+            'debug.sf.vsync_reactor_ignore_present_fences=1',
+            'debug.sf.latch_unsignaled=1',
+            'debug.sf.predict_hwc_composition_strategy=0',
+            'ro.surface_flinger.supports_background_blur=0',
+            'ro.surface_flinger.use_color_management=false',
+            'persist.sys.sf.hwblur.enable=0',
+            'persist.sys.sf.fade.screen=0',
         ])
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
@@ -300,6 +311,9 @@ def main() -> None:
         'sleep 2; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync; '
         'sleep 10; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync; '
         'sleep 25; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync"\n'
+        '\n'
+        'on property:sys.boot_completed=1\n'
+        '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'
     ).encode('utf-8')
 
     wayne_bpfload_path = ROOT / 'work/spes/tether_bpf/wayne_bpfload'
@@ -503,6 +517,19 @@ def main() -> None:
                             else:
                                 kept_lines.append(raw_ln)
                         data = ('\n'.join(kept_lines) + '\n').encode('utf-8')
+                    elif child_rel == 'system/lib64/libhwui.so':
+                        # Force HWUI to use SkiaGL (Adreno 512 hardware OpenGL ES 3.2) instead of
+                        # SkiaVulkan, while leaving /vendor/lib64/hw/vulkan.adreno.so untouched:
+                        # 1) 0x5e1614 (GetBoolProperty("ro.hwui.use_vulkan")) -> return std::optional<bool>(false) (0x100)
+                        # 2) 0x977998 (overrideRenderPipelineType to SkiaVulkan) -> ret (no-op)
+                        buf = bytearray(data)
+                        if bytes(buf[0x5e1614:0x5e161c]) != b'\x3f\x23\x03\xd5\xff\x43\x01\xd1':
+                            raise ValueError('Unexpected bytes in libhwui.so at 0x5e1614')
+                        if bytes(buf[0x977998:0x9779a0]) != b'\x3f\x23\x03\xd5\xff\x03\x01\xd1':
+                            raise ValueError('Unexpected bytes in libhwui.so at 0x977998')
+                        buf[0x5e1614:0x5e161c] = b'\x00\x20\x80\x52\xc0\x03\x5f\xd6'  # mov w0, #0x100; ret
+                        buf[0x977998:0x97799c] = b'\xc0\x03\x5f\xd6'                  # ret
+                        data = bytes(buf)
                     elif child_rel == 'system/lib64/libmeminfo.so':
                         # 4.19 kernel / bring-up without gpu_mem BPF map causes BpfMapRO::abortOnMismatch
                         # inside ReadProcessGpuUsageKb / ReadPerProcessGpuMem (kills system_server right as
