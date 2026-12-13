@@ -5,10 +5,10 @@
 > **最新里程碑（2026-12-14 · 真机实测完整亮屏进入 HyperOS 4 桌面！）**
 > - ✅ **已在国行小米 6X 真机完整点亮并进入 HyperOS 4 桌面与设置（`Mi 6X` / `4.0.0.17.XPACNXM Beta` / `Android 17` / `SDK 37`）**，原机未加密 `/data` 数据（`57.3GB / 64GB`）与应用完整无损保留。
 > - ✅ 核心链路全部真机实测打通：Linux 4.19.325 + EROFS `/system` + 原机 ext4 `/vendor` + 43 个 Android 17 APEX + `keymaster-3-0`/`keystore2` + `SurfaceFlinger` + 48 个原生 4.19 BPF + `wayne_netd` + `system_server` + `libhwui.so`（Adreno 512 OpenGL ES 3.2 `SkiaGL`）+ `wayne_lights_service`（物理 LCD 背光亮度调节正常）+ `com.miui.home`（HyperOS 4 Flutter 桌面完整显示）+ WLAN + 基带（`MPSS.AT.3.1-00777-SDM660`）+ 音频。
-> - ✅ 已固化修复：**HyperOS 4 Flutter 桌面模糊闪退**（`persist.sys.background_blur_supported=false`）、**插外置 eSIM/基带 SSR 时 `vendor.ss_ramdump` 触发 `ramdump_read()` 对齐异常导致内核 Panic 死机重启**（`persist.vendor.ssr.enable_ramdumps=0` + `stop vendor.ss_ramdump`）、**相机 HAL 0 设备问题**（`libmmcamera2_mct_wayne.so` 22 字节补丁兼容 4.19 `entity.type=0x20000 + group_id`）并恢复自带 **Gboard 输入法**（`LatinImeGoogle`）。
-> - 🚧 **下一步（正式版硬化阶段）**：真机验证相机修复后，将采集运行态 SELinux `avc: denied` 日志、恢复原版 `init.rc`、构建最终正式版 **SELinux Enforcing + `rsuntk-KernelSU` + `SUSFS v2.1.0`（目标通过 Momo 4.4.1）**。
+> - ✅ 已固化修复：**HyperOS 4 Flutter 桌面模糊闪退**（`persist.sys.background_blur_supported=false`）、**插外置 eSIM/基带 SSR 时 `vendor.ss_ramdump` 触发 `ramdump_read()` 对齐异常导致内核 Panic 死机重启**（`persist.vendor.ssr.enable_ramdumps=0` + `stop vendor.ss_ramdump`）、**相机 HAL 0 设备问题**（`libmmcamera2_mct_wayne.so` 22 字节补丁兼容 4.19 `entity.type=0x20000 + group_id`）、**恢复特权版小米应用商店与 Google Play 商店**、**恢复自带 Gboard 输入法**，以及 **6 GB 运存与流畅度优化**（空 `tmpfs` 屏蔽崩溃 1684 次的 `/vendor/app/mi_connect_service`）。
+> - 🚧 **下一步（正式版硬化阶段）**：真机验证 `v1.4-full-optimized` 后，将采集运行态 SELinux `avc: denied` 日志、恢复原版 `init.rc`、构建最终正式版 **SELinux Enforcing + `rsuntk-KernelSU` + `SUSFS v2.1.0`（目标通过 Momo 4.4.1）**。
 
-- **完整刷机包下载（`boot` + `system` 分卷 + `SHA256SUMS.txt`）**：[GitHub Releases · `v1.3-desktop-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.3-desktop-booted)
+- **完整刷机包下载（`boot` + `system` 分卷 + `SHA256SUMS.txt`）**：[GitHub Releases · `v1.4-full-optimized`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.4-full-optimized)
 - **一步一步构建教程与全流程排障实录**：[docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md](docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md)
 - **刷机包成分来源清单与刷入指南**：[docs/WAYNE_HYPEROS4_PORT_GUIDE.md](docs/WAYNE_HYPEROS4_PORT_GUIDE.md)
 - **历史旧路线归档**：[docs/README_LEGACY_MI8937.md](docs/README_LEGACY_MI8937.md)
@@ -50,7 +50,7 @@
 
 ## 二、快速刷入（TWRP 静态分区）
 
-从 [Releases · `v1.3-desktop-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.3-desktop-booted) 下载全部文件后合并 `system.img`：
+从 [Releases · `v1.4-full-optimized`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.4-full-optimized) 下载全部文件后合并 `system.img`：
 
 ```powershell
 # Windows PowerShell 合并并校验
