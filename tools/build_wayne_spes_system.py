@@ -336,6 +336,7 @@ def main() -> None:
         '\n'
         'on property:sys.boot_completed=1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'
+        '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
     ).encode('utf-8')
 
     wayne_bpfload_path = ROOT / 'work/spes/tether_bpf/wayne_bpfload'
