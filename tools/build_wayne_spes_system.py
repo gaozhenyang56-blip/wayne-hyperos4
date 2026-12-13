@@ -242,6 +242,11 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'persist.sys.sf.fade.screen=0',
             '# wayne modem SSR stability: disable subsystem_ramdump (ramdump_read unaligned ioremap panic)',
             'persist.vendor.ssr.enable_ramdumps=0',
+            '# wayne 6GB RAM & SDM660 smoothness tuning',
+            'persist.sys.miui.camera.boost.enable=false',
+            'persist.sys.3rdcamera.boost.enable=false',
+            'ro.config.max_starting_bg=4',
+            'dalvik.vm.dex2oat-threads=4',
         ])
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
@@ -312,6 +317,7 @@ def main() -> None:
         '/system/lib/libmmcamera2_mct_wayne.so '
         '/vendor/lib/libmmcamera2_mct.so\n'
         '    restart vendor.camera-provider-2-4\n'
+        '    mount tmpfs tmpfs /vendor/app/mi_connect_service mode=0755,uid=0,gid=0\n'
         '\n'
         'on post-fs-data\n'
         '    setprop persist.vendor.ssr.enable_ramdumps 0\n'
