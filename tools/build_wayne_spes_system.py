@@ -229,8 +229,9 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.vendor.mi_sf.supported_automode_maxfps_list=60',
             'ro.vendor.mi_sf.skip_promtionfps_for_90hz=false',
             'ro.surface_flinger.use_content_detection_for_refresh_rate=false',
-            '# wayne Adreno 512 (Vulkan 1.0) + HWC 2.1 compositor & HWUI GLES fallback',
+            '# wayne Adreno 512 (Vulkan 1.0) + HWC 2.1 compositor & HWUI/Flutter stability',
             'debug.hwui.renderer=skiagl',
+            'persist.sys.background_blur_supported=false',
             'ro.hwui.use_vulkan=false',
             'debug.sf.vsync_reactor_ignore_present_fences=1',
             'debug.sf.latch_unsignaled=1',
@@ -301,6 +302,10 @@ def main() -> None:
         '    setprop vendor.display.use_smooth_motion 0\n'
         '    setprop vendor.display.use_frame_scheduler_extension 0\n'
         '    setprop vendor.display.enable_dpps_dynamic_fps 0\n'
+        '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
+        '/system/bin/wayne_lights_service '
+        '/vendor/bin/hw/android.hardware.lights-service.xiaomi_sdm660\n'
+        '    restart vendor.light\n'
         '\n'
         'on post-fs-data\n'
         '    start logd\n'
@@ -319,6 +324,7 @@ def main() -> None:
     wayne_bpfload_path = ROOT / 'work/spes/tether_bpf/wayne_bpfload'
     libnetd_w_path = ROOT / 'work/spes/tether_bpf/libnetd_updatablw.so'
     libconn_w_path = ROOT / 'work/spes/tether_bpf/libservice-connectivity_wayne.so'
+    lights_w_path = ROOT / 'work/spes/tether_bpf/wayne_lights_service'
     overlays: Dict[str, bytes] = {
         'system/etc/vintf/compatibility_matrix.4.xml': args.fcm4.read_bytes(),
         'system/etc/vintf/compatibility_matrix.5.xml': args.fcm5.read_bytes(),
@@ -331,6 +337,8 @@ def main() -> None:
         overlays['system/lib64/libnetd_updatablw.so'] = libnetd_w_path.read_bytes()
     if libconn_w_path.is_file():
         overlays['system/lib64/libservice-connectivity_wayne.so'] = libconn_w_path.read_bytes()
+    if lights_w_path.is_file():
+        overlays['system/bin/wayne_lights_service'] = lights_w_path.read_bytes()
     overlay_written: Set[str] = set()
 
     prop_targets = {
@@ -608,6 +616,9 @@ def main() -> None:
             elif rel_path == 'system/bin/wayne_netd':
                 ti.mode = 0o755
                 ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:netd_exec:s0'}
+            elif rel_path == 'system/bin/wayne_lights_service':
+                ti.mode = 0o755
+                ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:hal_light_default_exec:s0'}
             elif rel_path in ('system/lib64/libnetd_updatablw.so', 'system/lib64/libservice-connectivity_wayne.so'):
                 ti.mode = 0o644
                 ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:system_lib_file:s0'}

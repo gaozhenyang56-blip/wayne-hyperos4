@@ -2,10 +2,10 @@
 
 本项目将 **HyperOS 4（Android 17 / SDK 37，`OS4.0.0.17`）** 移植到 **国行小米 6X（`wayne`，Snapdragon 660，60Hz LCD）** 的 **原厂静态 Non-A/B 分区**（`system` ≤ 3 GiB EROFS、`vendor` ≤ 2 GiB 原机 ext4、`boot` ≤ 64 MiB Header v0），无需改动态分区，不格式化原机未加密 `/data`。
 
-> **当前进度（2026-12-13 · 真机实测 `v1.2-bringup-booted`）**
-> - ✅ **已在小米 6X 真机完整启动至 `sys.boot_completed=1`**（`MI 6X` / `Android 17` / `SDK 37` / `OS4.0.0.17.XPACNXM`）。
-> - ✅ 核心链路全部打通：Linux 4.19.325 + EROFS `/system` + 原机 ext4 `/vendor` + 43 个 Android 17 APEX + `keymaster-3-0`/`keystore2` + `SurfaceFlinger`（动态小米与 HyperOS 4 开机动画正常点亮）+ 48 个原生 4.19 BPF + `wayne_netd` + `system_server` + `com.android.systemui` + `com.android.phone`（基带/SIM 卡正常识别）+ `com.miui.home`（HyperOS 4 桌面）+ 环境光传感器，且原机数据保留。
-> - ⚠️ **当前待修问题（Bring-up 阶段）**：开机完成后按电源键可唤醒系统（`mWakefulness=Awake`，`NotificationShade`/`StatusBar` 状态均为 `HAS_DRAWN`），但硬件背光 `Light id=0` 仍保持 `0` 且截屏全黑（正在定位 `DisplayPowerState`/`ScreenFadeAnim` 与缺失 `vendor.display.config@1.0.so`）。当前测试内核为临时 `SELinux Permissive`，正式版将切换为 `SELinux Enforcing` + `rsuntk-KernelSU` + `SUSFS v2.1.0`。
+> **最新里程碑（2026-12-14 · 真机实测完整亮屏进入 HyperOS 4 桌面！）**
+> - ✅ **已在国行小米 6X 真机完整点亮并进入 HyperOS 4 桌面与设置（`Mi 6X` / `4.0.0.17.XPACNXM Beta` / `Android 17` / `SDK 37`）**，原机未加密 `/data` 数据（`57.3GB / 64GB`）与应用完整无损保留。
+> - ✅ 核心链路全部真机实测打通：Linux 4.19.325 + EROFS `/system` + 原机 ext4 `/vendor` + 43 个 Android 17 APEX + `keymaster-3-0`/`keystore2` + `SurfaceFlinger` + 48 个原生 4.19 BPF + `wayne_netd` + `system_server` + `libhwui.so`（Adreno 512 OpenGL ES 3.2 `SkiaGL`）+ `wayne_lights_service`（物理 LCD 背光亮度调节正常）+ `com.miui.home`（HyperOS 4 Flutter 桌面完整显示）+ WLAN + 基带（`MPSS.AT.3.1-00777-SDM660`）+ 音频。
+> - 🚧 **下一步（正式版硬化阶段）**：当前 Bring-up 内核仍为临时 `SELinux Permissive`，下一步将采集运行态 SELinux `avc: denied` 日志、恢复原版 `init.rc`、构建最终正式版 **SELinux Enforcing + `rsuntk-KernelSU` + `SUSFS v2.1.0`（目标通过 Momo 4.4.1）** 并发布更新版 Release。
 
 - **完整刷机包下载（`boot` + `system` 分卷 + `SHA256SUMS.txt`）**：[GitHub Releases · `v1.2-bringup-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.2-bringup-booted)
 - **一步一步构建教程与全流程排障实录**：[docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md](docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md)

@@ -1,13 +1,13 @@
 # 小米 6X (`wayne`) HyperOS 4 (Android 17 / SDK 37) 静态分区移植说明
 
-更新时间：2026-12-13  
+更新时间：2026-12-14  
 目标机型：国行小米 6X（`wayne`，Snapdragon 660，60Hz LCD，原厂静态 Non-A/B 分区）  
-当前实测里程碑：**已在真机 `wayne`（序列号 `1e80d51b`）完整启动至 `sys.boot_completed=1`**（`MI 6X` / `Android 17` / `SDK 37` / `OS4.0.0.17.XPACNXM`），`SurfaceFlinger`、`keymaster-3-0`/`keystore2`、48 个原生 4.19 BPF、`wayne_netd`、`system_server`、`com.android.systemui`、`com.android.phone`（基带/SIM 卡）、`com.miui.home`（HyperOS 4 桌面）均已拉起且原机未加密 `/data` 数据保留。
+当前实测里程碑：**已在真机 `wayne`（序列号 `1e80d51b`）完整点亮物理屏幕并进入 HyperOS 4 桌面与设置**（`Mi 6X` / `Android 17` / `SDK 37` / `4.0.0.17.XPACNXM Beta`），`SurfaceFlinger`、`keymaster-3-0`/`keystore2`、48 个原生 4.19 BPF、`wayne_netd`、`system_server`、`com.android.systemui`（`Skia (OpenGL)`）、`wayne_lights_service`（LCD 背光正常）、`com.miui.home`（HyperOS 4 Flutter 桌面完整显示）、WLAN、基带/SIM、音频全部打通，原机未加密 `/data` 数据（`57.3GB / 64GB`）无损保留。
 
-> [!WARNING]
-> **当前阶段说明（Bring-up 实验版 `v1.2-bringup-booted`）**
-> 1. 当前镜像用于真机启动验证，内核处于临时 `SELinux Permissive` 模式（尚未集成最终版 `SELinux Enforcing` + `rsuntk-KernelSU` + `SUSFS v2.1.0`）。
-> 2. **已知待修问题**：开机动画（动态小米 + HyperOS 4 加载动画）可正常点亮显示，但在进入 `sys.boot_completed=1` 之后，按电源键虽能正常唤醒系统（`mWakefulness=Awake`、`NotificationShade`/`StatusBar` 状态为 `HAS_DRAWN`），硬件背光 `Light id=0` 仍保持 `0` 且 `screencap` 全黑，正在定位 `DisplayPowerState` / `ScreenFadeAnim` / `vendor.display.config@1.0.so` 问题。
+> [!NOTE]
+> **当前阶段说明（Bring-up 已亮屏进桌面，下一步进入安全硬化正式版）**
+> 1. 此前 `v1.2-bringup-booted` 的黑屏与物理背光归零问题均已彻底解决（见 [PORTING_CHRONICLE_AND_BUILD_STEPS.md](PORTING_CHRONICLE_AND_BUILD_STEPS.md) 问题 11–13：`libhwui.so` 3 指令 `SkiaGL` 补丁、`wayne_lights_service` 4 指令 `alpha=0` 背光修复 + `hal_light_default_exec` 标签、`persist.sys.background_blur_supported=false` 修复 Flutter 桌面模糊崩溃）。
+> 2. 当前测试内核仍处于临时 `SELinux Permissive` 模式，正式版将切换为 `SELinux Enforcing` + `rsuntk-KernelSU` + `SUSFS v2.1.0` 并发布更新版 Release。
 > 3. **刷机前务必备份**：建议在 TWRP 备份 `boot`、`system_image`、`vendor` 及基带分区（`modemst1`/`modemst2`/`fsg`/`fsc`/`persist`）和 `/data/system*`。
 
 ---

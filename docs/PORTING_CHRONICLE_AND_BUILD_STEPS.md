@@ -120,7 +120,7 @@ python tools/build_wayne_spes_system.py `
 - **解决**：在 `tools/build_wayne_spes_system.py` 中将 `/system/lib64/libmeminfo.so` 的 3 个 GPU BPF 函数（`ReadPerProcessGpuMem` `0x015194`、`ReadProcessGpuUsageKb` `0x015d18`、`ReadGpuTotalUsageKb` `0x015f88`）补丁为 `mov w0, #0; ret`（返回 `false` 跳过统计）。
 - **结果**：**真机首次完整跑通 `sys.boot_completed=1`！**
 
-### 问题 11（当前正在验收）：`SystemUI` 在 Adreno 512 上强走 Vulkan 导致 0 帧黑屏 + HWC 2.1 合成器问题
+### 问题 11（已解决）：`SystemUI` 在 Adreno 512 上强走 Vulkan 导致 0 帧黑屏 + HWC 2.1 合成器问题
 - **现象**：`sys.boot_completed=1` 后 `dumpsys gfxinfo com.android.systemui` 显示 `Pipeline=Skia (Vulkan)`、`Total frames rendered: 0`，日志报 `HWUI: SkSurfaces::WrapAndroidHardwareBuffer failed` / `VulkanSurface::dequeueNativeBuffer called with an invalid surface!`，同时 `SurfaceFlinger` 报 `trackPendingFrame: Invalid present fence`。
 - **根因**：
   1. 骁龙 660 的老 Adreno 512 Vulkan 1.0 驱动缺少 Android 17 HWUI 所需的 `AHardwareBuffer` 扩展；
@@ -129,12 +129,29 @@ python tools/build_wayne_spes_system.py `
 - **解决**：
   - 保留 `/vendor/lib64/hw/vulkan.adreno.so` 不动（保证 Flutter 与游戏兼容），改为在 `/system/lib64/libhwui.so` 中做精准 3 指令补丁：`0x5e1614` 返回 `std::optional<bool>(false)`（`0x100`），`0x977998` 改为 `ret`，彻底让 HWUI 走 **Adreno 512 硬件 OpenGL ES 3.2 (`SkiaGL`)**；
   - 开启 `debug.sf.vsync_reactor_ignore_present_fences=1`、`debug.sf.latch_unsignaled=1`、关闭 `hwblur`/`fade.screen`/`use_color_management`，并在 `boot_completed=1` 时调用 `service call SurfaceFlinger 1008 i32 1` 强制 GPU 合成。
+- **结果**：`com.android.systemui` 立刻切为 `Pipeline=Skia (OpenGL)`、`Total frames rendered: 37`，实时截屏成功渲染出清晰 1080×2160 HyperOS 4 锁屏与「设置 / 关于手机」！
+
+### 问题 12（已解决）：物理 LCD 背光始终为 `0`（屏幕液晶已出图但背光不亮）
+- **现象**：锁屏和设置界面已在 `screencap` 中清晰显示，`PhotonicModulator` 也已下发 `mActualBacklight=0.305`，但 `/sys/class/leds/lcd-backlight/brightness` 始终为 `0`。
+- **根因**：
+  1. `dumpsys display` 抓到 `LightImpl{mId=0, mLastColor=116}`——`spes` HyperOS 4 的 `LightsManagerImpl.brightnessToColor()` 按 `DeviceFeature.BACKLIGHT_BIT` 发出高位 **`alpha = 0x00`** 的原始亮度整数（如 `0x00000074` = `116`）；
+  2. `wayne` 原机 `vendor` 的 `/vendor/bin/hw/android.hardware.lights-service.xiaomi_sdm660` 在偏移 `0x03b14` 检查 `alpha != 0xFF` 后，把 `R/G/B` 全部乘以 `alpha (0)`，导致**任何亮度乘以 0 都变成 `0`**！
+- **解决**：
+  - 对 33 KB 的 `wayne_lights_service` 在 `0x03b14..0x03b20` 做 4 指令精准补丁：当 `w12 (alpha) == 0` 时保留 `w0 = 0x30` 并直接跳转 `0x03b64`，将 `w9 (0..255)` 按 `brightness * 4095 / 255` 线性映射输出至 `/sys/class/leds/lcd-backlight/brightness`；
+  - 在 `tools/build_wayne_spes_system.py` 中为 `/system/bin/wayne_lights_service` 设置与 `vendor_file_contexts` 完全一致的 SELinux 标签 **`u:object_r:hal_light_default_exec:s0`**（注意：若误用 `system_file` 会被 `init` 拒绝拉起导致看门狗重启），并在 `post-fs` 阶段无损 `mount -o bind` + `restart vendor.light`。
+- **结果**：物理 LCD 背光立刻点亮（实测 `578 / 4095`），亮度调节恢复正常，真机清晰显示中文「设置 / 我的设备 / Android 17」！
+
+### 问题 13（已解决）：HyperOS 4 Flutter 桌面（`com.miui.home`）返回桌面闪退循环加载
+- **现象**：设置和锁屏完全正常，但返回桌面时 `com.miui.home` 闪退回设置，崩溃栈位于 `/vendor/lib64/hw/vulkan.adreno.so (vkEndCommandBuffer)` 或 `Impeller (OpenGLES)` 的 `SaveLayerBackdropOp`。
+- **根因**：HyperOS 4 桌面内置的 Flutter 引擎（`libhyper_os_flutter.so`）在绘制实时高斯模糊背景（`SaveLayerBackdropOp`）时触发 Adreno 512 驱动异常。
+- **解决**：设置 **`persist.sys.background_blur_supported=false`**（关闭不兼容的实时桌面高斯模糊），并固化至 `system/build.prop`。
+- **结果**：**`com.miui.home` 桌面瞬间稳定点亮（0 崩溃）**，HyperOS 4 光环壁纸、实时天气小部件、全部原机应用图标与文件夹完整呈现！
 
 ---
 
-## 五、正式版路线图（验收亮屏后执行）
+## 五、正式版路线图（当前已完成亮屏进桌面）
 
-1. 完成桌面与全硬件（Wi-Fi、通话/数据、声音、蓝牙、相机、指纹、亮度调节）验收；
+1. 完成全硬件实测（Wi-Fi、通话/数据、声音、蓝牙、相机、指纹、亮度调节）；
 2. 收集完整运行态 `avc: denied` 日志，编写零 `neverallow` 违规的最小 SELinux 规则；
 3. 恢复 100% 原版 `init.rc` 与 `hypsys_system.rc`，移除临时诊断脚本；
 4. 使用 `.github/workflows/build-lkgeek-4.19-erofs-resukisu.yml` 构建最终正式版内核（`SELinux Enforcing` + `CONFIG_NETFILTER_XT_TARGET_NFLOG=y` + `rsuntk-KernelSU` + `SUSFS v2.1.0`），目标通过 Momo 4.4.1 环境检测。
