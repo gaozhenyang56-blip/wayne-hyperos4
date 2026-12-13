@@ -69,6 +69,23 @@ def patch_dtb_system_fstab_to_erofs(dtb: bytes) -> Tuple[bytes, int]:
                     patched_count += 1
                 else:
                     raise ValueError(f'Unexpected /firmware/android/fstab/system type: {cur_val!r}')
+            elif node_path == '/firmware/android/fstab/system' and prop_name == 'mnt_flags':
+                cur_val = bytes(out[val_off : val_off + prop_len])
+                if b'barrier=' in cur_val:
+                    # Replace ext4-only 'ro,barrier=1\0' with EROFS-valid 'ro\0' + trailing FDT_NOPs
+                    # so total struct block length and every FDT header offset stay byte-for-byte identical.
+                    orig_aligned = _align(prop_len, 4)
+                    new_val = b'ro\x00'
+                    new_aligned = _align(len(new_val), 4)
+                    if new_aligned > orig_aligned:
+                        raise ValueError('Replacement mnt_flags exceeds original aligned length')
+                    struct.pack_into('>I', out, pos, len(new_val))
+                    out[val_off : val_off + new_aligned] = new_val.ljust(new_aligned, b'\x00')
+                    nop_count = (orig_aligned - new_aligned) // 4
+                    for i in range(nop_count):
+                        struct.pack_into('>I', out, val_off + new_aligned + i * 4, FDT_NOP)
+                    pos = val_off + orig_aligned
+                    continue
             elif node_path == '/firmware/android/fstab/vendor' and prop_name == 'type':
                 cur_val = bytes(out[val_off : val_off + prop_len])
                 if cur_val != b'ext4\x00':

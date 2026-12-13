@@ -176,14 +176,59 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
         f'ro.product.{partition}.manufacturer': 'Xiaomi',
         f'ro.product.{partition}.model': 'MI 6X',
     }
+    # Keep spes original ro.build.version.security_patch (2026-08-01) so it strictly
+    # matches boot.img header os_version (Android 17.0.0 / 2026-08 -> 0x220001a8)
+    # required by Qualcomm SDM660 keymaster64 TA configure().
+
+    drop_keys = set()
+    if partition == 'product':
+        # Drop spes 90Hz/120Hz AMOLED display overrides that break wayne's 60Hz HWC 2.1 RefreshRateSelector
+        drop_keys = {
+            'ro.vendor.display.primary_idle_refresh_rate',
+            'ro.vendor.display.fod_monitor_default_fps',
+            'ro.vendor.display.idle_default_fps.support',
+            'ro.display.move_frame_rate_strategy_up',
+            'ro.display.screen_type',
+            'ro.display.enable_pwm_switch',
+            'ro.surface_flinger.set_idle_timer_ms',
+            'ro.surface_flinger.set_touch_timer_ms',
+            'ro.surface_flinger.set_display_power_timer_ms',
+            'ro.surface_flinger.running_without_sync_framework',
+            'ro.surface_flinger.has_wide_color_display',
+            'ro.surface_flinger.has_HDR_display',
+            'vendor.display.use_smooth_motion',
+            'vendor.display.enable_dpps_dynamic_fps',
+        }
+
     lines = []
     for row in raw.decode('utf-8', errors='replace').splitlines():
         if '=' in row and not row.startswith('#'):
             k = row.split('=', 1)[0]
+            if k in drop_keys:
+                lines.append(f'# wayne-60hz-drop: {row}')
+                continue
             if k in replacements:
                 lines.append(f'{k}={replacements[k]}')
                 continue
         lines.append(row)
+    if partition == 'system':
+        # Pre-set 60Hz-only ro.vendor.* display overrides BEFORE /vendor/build.prop is loaded
+        # so wayne's 60Hz HWC 2.1 panel isn't filtered out by 120Hz/DFPS/MI-SF auto-mode logic.
+        lines.extend([
+            '',
+            '# wayne 60Hz HWC 2.1 display overrides (loaded before /vendor/build.prop)',
+            'ro.vendor.dfps.enable=false',
+            'ro.vendor.fps.switch.default=false',
+            'ro.vendor.display.dynamic_refresh_rate=60',
+            'ro.vendor.display.fod_monitor_default_fps=60',
+            'ro.vendor.display.idle_default_fps.support=false',
+            'ro.vendor.display.primary_idle_refresh_rate=60',
+            'ro.vendor.mi_sf.enable_automode_for_maxfps_setting=false',
+            'ro.vendor.mi_sf.support_automode_for_normalfps=false',
+            'ro.vendor.mi_sf.supported_automode_maxfps_list=60',
+            'ro.vendor.mi_sf.skip_promtionfps_for_90hz=false',
+            'ro.surface_flinger.use_content_detection_for_refresh_rate=false',
+        ])
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
 
@@ -238,11 +283,40 @@ def main() -> None:
     total_symlinks = 0
     total_payload_bytes = 0
 
+    wayne_bringup_rc = (
+        '# wayne bring-up diagnostic rc: disable 120Hz/QTI display extensions & capture early logcat\n'
+        'on post-fs\n'
+        '    setprop vendor.display.enable_display_extensions 0\n'
+        '    setprop vendor.display.use_smooth_motion 0\n'
+        '    setprop vendor.display.use_frame_scheduler_extension 0\n'
+        '    setprop vendor.display.enable_dpps_dynamic_fps 0\n'
+        '\n'
+        'on post-fs-data\n'
+        '    start logd\n'
+        '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
+        '/system/lib64/libservice-connectivity_wayne.so '
+        '/apex/com.android.tethering/lib64/libservice-connectivity.so\n'
+        '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
+        'sleep 2; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync; '
+        'sleep 10; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync; '
+        'sleep 25; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync"\n'
+    ).encode('utf-8')
+
+    wayne_bpfload_path = ROOT / 'work/spes/tether_bpf/wayne_bpfload'
+    libnetd_w_path = ROOT / 'work/spes/tether_bpf/libnetd_updatablw.so'
+    libconn_w_path = ROOT / 'work/spes/tether_bpf/libservice-connectivity_wayne.so'
     overlays: Dict[str, bytes] = {
         'system/etc/vintf/compatibility_matrix.4.xml': args.fcm4.read_bytes(),
         'system/etc/vintf/compatibility_matrix.5.xml': args.fcm5.read_bytes(),
         'system/etc/vintf/compatibility_matrix.device.xml': args.device_matrix.read_bytes(),
+        'system/etc/init/wayne_bringup_log.rc': wayne_bringup_rc,
     }
+    if wayne_bpfload_path.is_file():
+        overlays['system/bin/wayne_bpfload'] = wayne_bpfload_path.read_bytes()
+    if libnetd_w_path.is_file():
+        overlays['system/lib64/libnetd_updatablw.so'] = libnetd_w_path.read_bytes()
+    if libconn_w_path.is_file():
+        overlays['system/lib64/libservice-connectivity_wayne.so'] = libconn_w_path.read_bytes()
     overlay_written: Set[str] = set()
 
     prop_targets = {
@@ -308,6 +382,143 @@ def main() -> None:
                         args.extract_init.write_bytes(data)
                     if child_rel in prop_targets:
                         data = patch_build_prop(data, prop_targets[child_rel])
+                    elif child_rel == 'system/etc/init/hw/init.rc':
+                        # Unblock unencrypted wayne bring-up when legacy keymaster-3-0 aborts,
+                        # and start logd early so logcat captures keymaster-3-0 crash.
+                        rc_txt = data.decode('utf-8', errors='replace')
+                        for block_line in (
+                            '    exec - system system -- /system/bin/vdc keymaster earlyBootEnded',
+                            '    wait_for_prop keystore.module_hash.sent true',
+                            '    wait_for_prop odsign.key.done 1',
+                            '    wait_for_prop odsign.verification.done 1',
+                        ):
+                            if block_line in rc_txt:
+                                repl = '    # wayne bringup bypass: ' + block_line.strip()
+                                if 'earlyBootEnded' in block_line:
+                                    repl = '    start logd\n' + repl
+                                rc_txt = rc_txt.replace(block_line, repl, 1)
+                        data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system/bin/netd':
+                        # Also prepare system/bin/wayne_netd (comm != "netd" -> gets real 4.19.325 uname
+                        # and links libnetd_updatablw.so so netd attaches all 14 native 4.19 BPF programs;
+                        # comment out NFLOG rule until final kernel enables CONFIG_NETFILTER_XT_TARGET_NFLOG).
+                        old_so = b'libnetd_updatable.so\x00'
+                        new_so = b'libnetd_updatablw.so\x00'
+                        old_nflog = b'-A %s -j NFLOG --nflog-group 0\x00'
+                        new_nflog = b'# %s                          \x00'
+                        if old_so not in data or old_nflog not in data:
+                            raise ValueError('Expected symbols/NFLOG string not found in system/bin/netd')
+                        overlays['system/bin/wayne_netd'] = data.replace(old_so, new_so).replace(old_nflog, new_nflog)
+                    elif child_rel == 'system/etc/init/aconfigd.rc':
+                        # wayne (SDM660 Non-A/B) has no hardware /metadata partition, so /metadata on
+                        # read-only EROFS blocks aconfigd from creating /metadata/aconfig/* flag storage.
+                        # Mount a writable tmpfs on /metadata right before aconfigd's early-init mkdirs.
+                        rc_txt = data.decode('utf-8', errors='replace')
+                        target_hdr = 'on early-init\n    mkdir /metadata/aconfig 0775 root system'
+                        repl_hdr = (
+                            'on early-init\n'
+                            '    mount tmpfs tmpfs /metadata mode=0755,uid=0,gid=0\n'
+                            '    restorecon /metadata\n'
+                            '    mkdir /metadata/bootstat 0755 system log\n'
+                            '    mkdir /metadata/aconfig 0775 root system'
+                        )
+                        if target_hdr not in rc_txt:
+                            raise ValueError('Expected on early-init block not found in aconfigd.rc')
+                        rc_txt = rc_txt.replace(target_hdr, repl_hdr, 1)
+                        data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system/etc/init/netd.rc':
+                        rc_txt = data.decode('utf-8', errors='replace')
+                        if 'service netd /system/bin/netd' not in rc_txt:
+                            raise ValueError('Expected service netd line not found in netd.rc')
+                        rc_txt = rc_txt.replace('service netd /system/bin/netd', 'service netd /system/bin/wayne_netd', 1)
+                        data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system/etc/init/netbpfload.rc':
+                        # Temporary bring-up diagnostic: run netbpfload without reboot_on_failure,
+                        # capture exact BPF verifier log & early logcat, and unblock bootanim/system_server.
+                        rc_txt = data.decode('utf-8', errors='replace')
+                        old_bpf_block = (
+                            '    exec_start bpfloader\n'
+                            '\n'
+                            '    # Wait for bpf programs to be loaded before proceeding.\n'
+                            '    # (this will hang if bpfloader fails)\n'
+                            '    wait_for_prop bpf.progs_loaded 1'
+                        )
+                        new_bpf_block = (
+                            '    exec u:r:bpfloader:s0 root root -- /system/bin/wayne_bpfload\n'
+                            '    setprop bpf.progs_loaded 1'
+                        )
+                        if old_bpf_block not in rc_txt:
+                            raise ValueError('Expected bpfloader block not found in netbpfload.rc')
+                        rc_txt = rc_txt.replace(old_bpf_block, new_bpf_block, 1)
+                        rc_txt = rc_txt.replace(
+                            '    exec_start netd1shot',
+                            '    # wayne bringup: bypass netd1shot reboot_on_failure',
+                            1,
+                        )
+                        data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system_ext/lib64/libsurfaceflinger.so':
+                        # HWC 2.1 (wayne) returns BAD_CONFIG for HWC 2.4 Attribute::CONFIG_GROUP.
+                        # Patch HWComposer::getAttribute error fallback (va 0x398c58) from
+                        # movn w0, #0 (-1) to movz w0, #0 (0) so configGroup=0 is valid.
+                        sf_buf = bytearray(data)
+                        e_phoff = struct.unpack_from('<Q', sf_buf, 32)[0]
+                        e_phentsize, e_phnum = struct.unpack_from('<HH', sf_buf, 54)
+                        patch_foff = None
+                        for i in range(e_phnum):
+                            p_type, _, p_offset, p_vaddr, _, p_filesz, _, _ = struct.unpack_from('<IIQQQQQQ', sf_buf, e_phoff + i * e_phentsize)
+                            if p_type == 1 and p_vaddr <= 0x398c58 < p_vaddr + p_filesz:
+                                patch_foff = p_offset + (0x398c58 - p_vaddr)
+                                break
+                        if patch_foff is None or struct.unpack_from('<I', sf_buf, patch_foff)[0] != 0x12800000:
+                            raise ValueError('Expected movn w0,#0 at HWComposer::getAttribute+0x1a0 not found')
+                        struct.pack_into('<I', sf_buf, patch_foff, 0x52800000)
+                        data = bytes(sf_buf)
+                    elif child_rel == 'system_ext/etc/init/hypsys_system.rc':
+                        # Temporary bring-up: prevent Xiaomi BootMonitor (boot count >= 5 in /cache/mqsas)
+                        # from forcing sys.powerctl='reboot,recovery' at 20s during bring-up testing.
+                        rc_txt = data.decode('utf-8', errors='replace')
+                        rc_txt = rc_txt.replace(
+                            '   start hypsys_system',
+                            '   # wayne bringup: disable BootMonitor reboot_recovery during bring-up',
+                            1,
+                        )
+                        data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system_ext/etc/init/hyper_bpfloader.rc':
+                        rc_txt = data.decode('utf-8', errors='replace')
+                        rc_txt = rc_txt.replace(
+                            '    exec_start hyper_bpfloader',
+                            '    # wayne bringup: bypass hyper_bpfloader reboot_on_failure',
+                            1,
+                        )
+                        data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system_ext/etc/selinux/system_ext_property_contexts':
+                        # Drop 3 prefixes already defined in wayne's untouched vendor_property_contexts
+                        # to prevent Android 17 PropertyInit duplicate-prefix fatal abort.
+                        vendor_dup_keys = {'ro.miui.', 'ro.fota.oem', 'ro.product.mod_device'}
+                        kept_lines = []
+                        for raw_ln in data.decode('utf-8', errors='replace').splitlines():
+                            s_ln = raw_ln.strip()
+                            if s_ln and not s_ln.startswith('#') and s_ln.split()[0] in vendor_dup_keys:
+                                kept_lines.append(f'# wayne-dedup (defined in vendor_property_contexts): {raw_ln}')
+                            else:
+                                kept_lines.append(raw_ln)
+                        data = ('\n'.join(kept_lines) + '\n').encode('utf-8')
+                    elif child_rel == 'system/lib64/libmeminfo.so':
+                        # 4.19 kernel / bring-up without gpu_mem BPF map causes BpfMapRO::abortOnMismatch
+                        # inside ReadProcessGpuUsageKb / ReadPerProcessGpuMem (kills system_server right as
+                        # SystemUI + com.miui.home start). Return false (0) cleanly so GPU BPF accounting is skipped.
+                        buf = bytearray(data)
+                        patches = (
+                            (0x015194, b'\x3f\x23\x03\xd5\xff\x43\x07\xd1'),  # ReadPerProcessGpuMem
+                            (0x015d18, b'\x3f\x23\x03\xd5\xff\xc3\x03\xd1'),  # ReadProcessGpuUsageKb
+                            (0x015f88, b'\x5f\x24\x03\xd5\xe2\x03\x00\xaa'),  # ReadGpuTotalUsageKb
+                        )
+                        ret_false = b'\x00\x00\x80\x52\xc0\x03\x5f\xd6'  # mov w0, #0; ret
+                        for off, expected in patches:
+                            if bytes(buf[off:off + 8]) != expected:
+                                raise ValueError(f'Unexpected bytes in libmeminfo.so at 0x{off:x}')
+                            buf[off:off + 8] = ret_false
+                        data = bytes(buf)
                     elif child_rel in overlays:
                         data = overlays[child_rel]
                         overlay_written.add(child_rel)
@@ -324,6 +535,22 @@ def main() -> None:
                     seen_paths.add(child_rel)
                     total_files += 1
                     total_payload_bytes += len(data)
+
+        if prefix == '':
+            root_meta = reader.read_inode_meta(2)
+            r_mode, r_uid, r_gid, _, _, _, r_xattrs = root_meta
+            r_pax = xattrs_to_pax(r_xattrs)
+            ti = tarfile.TarInfo('.')
+            ti.type = tarfile.DIRTYPE
+            ti.mode = r_mode & 0o7777
+            ti.uid = r_uid
+            ti.gid = r_gid
+            ti.mtime = 1230768000
+            if r_pax:
+                ti.pax_headers = r_pax
+            tf.addfile(ti)
+            emitted_dirs.add('.')
+            total_dirs += 1
 
         walk(2, prefix)
 
@@ -348,11 +575,21 @@ def main() -> None:
             ti = tarfile.TarInfo(rel_path)
             ti.type = tarfile.REGTYPE
             ti.size = len(content)
-            ti.mode = 0o644
+            if rel_path == 'system/bin/wayne_bpfload':
+                ti.mode = 0o755
+                ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:bpfloader_exec:s0'}
+            elif rel_path == 'system/bin/wayne_netd':
+                ti.mode = 0o755
+                ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:netd_exec:s0'}
+            elif rel_path in ('system/lib64/libnetd_updatablw.so', 'system/lib64/libservice-connectivity_wayne.so'):
+                ti.mode = 0o644
+                ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:system_lib_file:s0'}
+            else:
+                ti.mode = 0o644
+                ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:system_file:s0'}
             ti.uid = 0
             ti.gid = 0
             ti.mtime = 1230768000
-            ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:system_file:s0'}
             tf.addfile(ti, io.BytesIO(content))
             seen_paths.add(rel_path)
             total_files += 1

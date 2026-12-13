@@ -1,0 +1,107 @@
+{
+  "schema": "wayne.current-baseline-vs-spes-compat.v1",
+  "current_wayne_rom": {
+    "file": "downloads/Hyper.OS.2.0.120.ULKCNXM.zip",
+    "sha256": "962485d2c9a7c78246d66c62b5773e8c9b299b269b23a3393299ea1c64b14b73",
+    "layout": "stock-size-static-non-ab",
+    "kernel_banner": "Linux version 4.19.325-LKGeek-perf",
+    "boot_header_version": 0,
+    "boot_selinux_cmdline": "androidboot.selinux=permissive",
+    "system_ext4_bytes": 3112181760,
+    "vendor_ext4_bytes": 2067247104,
+    "vendor_sepolicy_version": "33.0",
+    "vendor_vndk_version": "33",
+    "vendor_vintf_target_level": 4,
+    "userdata_fstab_encryption": "none (unencrypted in fstab.qcom)",
+    "system_vendor_early_mount": "device-tree ext4 (/proc/device-tree/firmware/android/fstab/{system,vendor})"
+  },
+  "spes_donor_rom": {
+    "file": "downloads/hos4.0.0.17.wpacnxm_a17_spes.zip",
+    "sha256": "cec53dad779dc1e4c4477f24da00408a209a1d1d70fcbae25f1639b8f7e907c2",
+    "android_release": "17",
+    "sdk": "37",
+    "fingerprint": "Android/generic_system/generic:17/CP2A.260605.016/17OS4.0.260822.060526236.QCPECN.S:user/release-keys",
+    "mi_os_version": "OS4.0",
+    "partitions_used_mib": {
+      "system_a": 1302.34,
+      "system_ext_a": 1354.5,
+      "product_a": 4320.76,
+      "combined_uncompressed_ext4_mib": 6977.6
+    },
+    "selinux_mappings": {
+      "system": [
+        "202404.cil",
+        "202404.compat.cil",
+        "202504.cil",
+        "202504.compat.cil",
+        "202604.cil",
+        "30.0.cil",
+        "30.0.compat.cil",
+        "31.0.cil",
+        "31.0.compat.cil",
+        "32.0.cil",
+        "32.0.compat.cil",
+        "33.0.cil",
+        "33.0.compat.cil",
+        "34.0.cil",
+        "34.0.compat.cil"
+      ],
+      "system_ext": [
+        "202404.cil",
+        "202404.compat.cil",
+        "202504.cil",
+        "202504.compat.cil",
+        "202604.cil",
+        "30.0.cil",
+        "30.0.compat.cil",
+        "31.0.cil",
+        "31.0.compat.cil",
+        "32.0.cil",
+        "32.0.compat.cil",
+        "33.0.cil",
+        "33.0.compat.cil",
+        "34.0.cil",
+        "34.0.compat.cil"
+      ],
+      "product": [
+        "202404.cil",
+        "202504.cil",
+        "202604.cil",
+        "30.0.cil",
+        "31.0.cil",
+        "32.0.cil",
+        "33.0.cil",
+        "34.0.cil"
+      ],
+      "has_33_0_mapping": true
+    },
+    "vintf_files": [
+      "compatibility_matrix.202404.xml",
+      "compatibility_matrix.202504.xml",
+      "compatibility_matrix.202604.xml",
+      "compatibility_matrix.7.xml",
+      "compatibility_matrix.8.xml",
+      "compatibility_matrix.device.xml",
+      "manifest",
+      "manifest.xml"
+    ],
+    "product_top_dirs_mib": {
+      "priv-app": 1522.94,
+      "app": 1340.19,
+      "data-app": 730.96,
+      "media": 307.37,
+      "apex": 139.71,
+      "etc": 88.28,
+      "fonts": 83.87,
+      "overlay": 76.7,
+      "prebuilts": 32.26,
+      "lib64": 6.91,
+      "framework": 2.08,
+      "bin": 0.31,
+      "usr": 0.0,
+      "vm-system": 0.0,
+      "opcust": 0.0,
+      "lib": 0.0
+    }
+  }
+}
