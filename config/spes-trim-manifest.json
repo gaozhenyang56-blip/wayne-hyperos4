@@ -28,7 +28,6 @@
     "product/app/MiAONServiceW",
     "product/media/wallpaper",
     "product/media/theme/MILanProVF.mtz",
-    "product/priv-app/Phonesky",
     "product/priv-app/MIUIAccessibility",
     "product/priv-app/Backup",
     "product/priv-app/MIUICloudBackup",
@@ -51,7 +50,9 @@
     "system_ext/app/Nfc_st",
     "system_ext/app/MiuiPrintSpooler",
     "system_ext/app/digitalkey",
-    "system_ext/app/ModemTestBox"
+    "system_ext/app/ModemTestBox",
+    "product/data-app/MiMediaEditor",
+    "product/data-app/MIUIXiaoAiSpeechEngine"
   ],
   "protected_must_keep": [
     "system/bin/init",

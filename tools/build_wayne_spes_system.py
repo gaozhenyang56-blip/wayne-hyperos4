@@ -344,6 +344,40 @@ def main() -> None:
     libconn_w_path = ROOT / 'work/spes/tether_bpf/libservice-connectivity_wayne.so'
     lights_w_path = ROOT / 'work/spes/tether_bpf/wayne_lights_service'
     cam_mct_w_path = ROOT / 'work/spes/tether_bpf/libmmcamera2_mct_wayne.so'
+    market_apk_path = ROOT / 'work/spes/tether_bpf/MIUISuperMarket.apk'
+    market_privapp_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<permissions>\n'
+        '    <privapp-permissions package="com.xiaomi.market">\n'
+        '        <permission name="android.permission.ACCESS_DOWNLOAD_MANAGER"/>\n'
+        '        <permission name="android.permission.ACCESS_DOWNLOAD_MANAGER_ADVANCED"/>\n'
+        '        <permission name="android.permission.CHANGE_COMPONENT_ENABLED_STATE"/>\n'
+        '        <permission name="android.permission.CLEAR_APP_USER_DATA"/>\n'
+        '        <permission name="android.permission.DELETE_CACHE_FILES"/>\n'
+        '        <permission name="android.permission.DELETE_PACKAGES"/>\n'
+        '        <permission name="android.permission.INJECT_EVENTS"/>\n'
+        '        <permission name="android.permission.INSTALL_PACKAGES"/>\n'
+        '        <permission name="android.permission.INTERACT_ACROSS_USERS"/>\n'
+        '        <permission name="android.permission.INTERACT_ACROSS_USERS_FULL"/>\n'
+        '        <permission name="android.permission.INTERNAL_SYSTEM_WINDOW"/>\n'
+        '        <permission name="android.permission.MANAGE_ACTIVITY_STACKS"/>\n'
+        '        <permission name="android.permission.MANAGE_BIOMETRIC"/>\n'
+        '        <permission name="android.permission.MANAGE_USERS"/>\n'
+        '        <permission name="android.permission.MOUNT_UNMOUNT_FILESYSTEMS"/>\n'
+        '        <permission name="android.permission.PACKAGE_USAGE_STATS"/>\n'
+        '        <permission name="android.permission.READ_FRAME_BUFFER"/>\n'
+        '        <permission name="android.permission.READ_RUNTIME_PROFILES"/>\n'
+        '        <permission name="android.permission.REAL_GET_TASKS"/>\n'
+        '        <permission name="android.permission.REBOOT"/>\n'
+        '        <permission name="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS"/>\n'
+        '        <permission name="android.permission.STATUS_BAR"/>\n'
+        '        <permission name="android.permission.STOP_APP_SWITCHES"/>\n'
+        '        <permission name="android.permission.USE_BIOMETRIC_INTERNAL"/>\n'
+        '        <permission name="android.permission.WRITE_MEDIA_STORAGE"/>\n'
+        '        <permission name="android.permission.WRITE_SECURE_SETTINGS"/>\n'
+        '    </privapp-permissions>\n'
+        '</permissions>\n'
+    ).encode('utf-8')
     overlays: Dict[str, bytes] = {
         'system/etc/vintf/compatibility_matrix.4.xml': args.fcm4.read_bytes(),
         'system/etc/vintf/compatibility_matrix.5.xml': args.fcm5.read_bytes(),
@@ -360,6 +394,9 @@ def main() -> None:
         overlays['system/bin/wayne_lights_service'] = lights_w_path.read_bytes()
     if cam_mct_w_path.is_file():
         overlays['system/lib/libmmcamera2_mct_wayne.so'] = cam_mct_w_path.read_bytes()
+    if market_apk_path.is_file():
+        overlays['product/priv-app/MIUISuperMarket/MIUISuperMarket.apk'] = market_apk_path.read_bytes()
+        overlays['product/etc/permissions/privapp-permissions-com.xiaomi.market.xml'] = market_privapp_xml
     overlay_written: Set[str] = set()
 
     prop_targets = {
@@ -628,6 +665,23 @@ def main() -> None:
         for rel_path, content in sorted(overlays.items()):
             if rel_path in overlay_written:
                 continue
+            # Ensure parent directories exist for newly introduced overlay paths (e.g., product/priv-app/MIUISuperMarket)
+            parts = rel_path.split('/')[:-1]
+            cur_dir = ''
+            for part in parts:
+                cur_dir = f'{cur_dir}/{part}' if cur_dir else part
+                if cur_dir not in emitted_dirs:
+                    dti = tarfile.TarInfo(cur_dir)
+                    dti.type = tarfile.DIRTYPE
+                    dti.mode = 0o755
+                    dti.uid = 0
+                    dti.gid = 0
+                    dti.mtime = 1230768000
+                    dti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:system_file:s0'}
+                    tf.addfile(dti)
+                    emitted_dirs.add(cur_dir)
+                    seen_paths.add(cur_dir)
+                    total_dirs += 1
             ti = tarfile.TarInfo(rel_path)
             ti.type = tarfile.REGTYPE
             ti.size = len(content)
