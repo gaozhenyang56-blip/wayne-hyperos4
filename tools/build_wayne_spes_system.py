@@ -175,6 +175,17 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
         f'ro.product.{partition}.brand': 'Xiaomi',
         f'ro.product.{partition}.manufacturer': 'Xiaomi',
         f'ro.product.{partition}.model': 'MI 6X',
+        # Disable all real-time blur props across system/system_ext/product so
+        # product/etc/build.prop cannot re-enable blur and crash com.miui.home on Adreno 512.
+        'ro.surface_flinger.supports_background_blur': '0',
+        'enable_blurs_on_windows': '0',
+        'persist.sys.add_blurnoise_supported': 'false',
+        'persist.sys.background_blur_status_default': 'false',
+        'persist.sys.background_blur_supported': 'false',
+        'persist.sys.sf.disable_blurs': 'true',
+        'ro.launcher.blur.appLaunch': '0',
+        'ro.miui.has_blur': '0',
+        'ro.miui.has_real_blur': '0',
     }
     # Keep spes original ro.build.version.security_patch (2026-08-01) so it strictly
     # matches boot.img header os_version (Android 17.0.0 / 2026-08 -> 0x220001a8)
