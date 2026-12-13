@@ -240,6 +240,8 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.surface_flinger.use_color_management=false',
             'persist.sys.sf.hwblur.enable=0',
             'persist.sys.sf.fade.screen=0',
+            '# wayne modem SSR stability: disable subsystem_ramdump (ramdump_read unaligned ioremap panic)',
+            'persist.vendor.ssr.enable_ramdumps=0',
         ])
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
@@ -308,6 +310,8 @@ def main() -> None:
         '    restart vendor.light\n'
         '\n'
         'on post-fs-data\n'
+        '    setprop persist.vendor.ssr.enable_ramdumps 0\n'
+        '    stop vendor.ss_ramdump\n'
         '    start logd\n'
         '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
         '/system/lib64/libservice-connectivity_wayne.so '
@@ -316,6 +320,9 @@ def main() -> None:
         'sleep 2; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync; '
         'sleep 10; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync; '
         'sleep 25; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; sync"\n'
+        '\n'
+        'on property:init.svc.vendor.ss_ramdump=running\n'
+        '    stop vendor.ss_ramdump\n'
         '\n'
         'on property:sys.boot_completed=1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'

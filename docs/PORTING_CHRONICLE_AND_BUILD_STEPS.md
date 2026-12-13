@@ -147,11 +147,19 @@ python tools/build_wayne_spes_system.py `
 - **解决**：设置 **`persist.sys.background_blur_supported=false`**（关闭不兼容的实时桌面高斯模糊），并固化至 `system/build.prop`。
 - **结果**：**`com.miui.home` 桌面瞬间稳定点亮（0 崩溃）**，HyperOS 4 光环壁纸、实时天气小部件、全部原机应用图标与文件夹完整呈现！
 
+### 问题 14（已解决）：插外置 eSIM 卡触发基带 SSR 时整机内核 Panic 死机重启
+- **现象**：插入外置 eSIM 实体卡后，`modem` 触发一次子系统复位（`Fatal error on the modem`），随后手机直接卡死并反复内核 Panic 重启（`sys.boot.reason = kernel_panic,fatal_exception`）。
+- **根因**：从 `/sys/fs/pstore/console-ramoops-0` 抓到完整崩溃栈：`subsys0 (modem)` 本身配置为 `restart_level=RELATED`（正常应仅热重启基带而不重启手机），但系统开启了 `persist.vendor.ssr.enable_ramdumps=1` 并运行了高通调试进程 `vendor.ss_ramdump`（`/vendor/bin/subsystem_ramdump`）。基带复位时该进程读取 `/dev/ramdump_modem`，在内核 `ramdump_read+0x390/0x640 -> __memcpy+0x124/0x240` 中对未对齐的 `ioremap` 设备内存地址 `0xffffff8012b00015` 触发 **ARM64 对齐异常（`ESR=0x96000021`）**，导致 `Kernel panic - not syncing: Fatal exception` 整机重启！
+- **解决**：在 `tools/build_wayne_spes_system.py` 中写入 `persist.vendor.ssr.enable_ramdumps=0`，并在 `wayne_bringup_log.rc` 的 `post-fs-data` 及 `on property:init.svc.vendor.ss_ramdump=running` 中强制 `stop vendor.ss_ramdump`，彻底杜绝基带 SSR 引发整机内核 Panic。
+
 ---
 
-## 五、正式版路线图（当前已完成亮屏进桌面）
+## 五、已知问题与正式版路线图（当前 `v1.3-desktop-booted`）
 
-1. 完成全硬件实测（Wi-Fi、通话/数据、声音、蓝牙、相机、指纹、亮度调节）；
-2. 收集完整运行态 `avc: denied` 日志，编写零 `neverallow` 违规的最小 SELinux 规则；
-3. 恢复 100% 原版 `init.rc` 与 `hypsys_system.rc`，移除临时诊断脚本；
-4. 使用 `.github/workflows/build-lkgeek-4.19-erofs-resukisu.yml` 构建最终正式版内核（`SELinux Enforcing` + `CONFIG_NETFILTER_XT_TARGET_NFLOG=y` + `rsuntk-KernelSU` + `SUSFS v2.1.0`），目标通过 Momo 4.4.1 环境检测。
+- **已知待修问题**：
+  - **相机无法连接**：`android.hardware.camera.provider@2.4-service` 启动正常，内核 `v4l-subdev0..20`（含 `ISPIF/VFE/CPP/SENSOR_INIT`）均存在，但 `mm-camera` 上报 `sensor_init_probe: opening: ` / `no ispif/isp subdev found` 导致 `Number of camera devices: 0`，待下次连接真机进一步排查节点权限与 HAL 枚举逻辑。
+- **正式版路线图**：
+  1. 修复相机 0 设备问题并完成全硬件实测（外置 eSIM/实体 SIM 通话与数据、蓝牙、指纹、声音、快充）；
+  2. 收集完整运行态 `avc: denied` 日志，编写零 `neverallow` 违规的最小 SELinux 规则；
+  3. 恢复 100% 原版 `init.rc` 与 `hypsys_system.rc`，移除临时诊断脚本；
+  4. 使用 `.github/workflows/build-lkgeek-4.19-erofs-resukisu.yml` 构建最终正式版内核（`SELinux Enforcing` + `CONFIG_NETFILTER_XT_TARGET_NFLOG=y` + `rsuntk-KernelSU` + `SUSFS v2.1.0`），目标通过 Momo 4.4.1 环境检测。

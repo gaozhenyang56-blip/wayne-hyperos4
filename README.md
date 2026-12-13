@@ -5,9 +5,10 @@
 > **最新里程碑（2026-12-14 · 真机实测完整亮屏进入 HyperOS 4 桌面！）**
 > - ✅ **已在国行小米 6X 真机完整点亮并进入 HyperOS 4 桌面与设置（`Mi 6X` / `4.0.0.17.XPACNXM Beta` / `Android 17` / `SDK 37`）**，原机未加密 `/data` 数据（`57.3GB / 64GB`）与应用完整无损保留。
 > - ✅ 核心链路全部真机实测打通：Linux 4.19.325 + EROFS `/system` + 原机 ext4 `/vendor` + 43 个 Android 17 APEX + `keymaster-3-0`/`keystore2` + `SurfaceFlinger` + 48 个原生 4.19 BPF + `wayne_netd` + `system_server` + `libhwui.so`（Adreno 512 OpenGL ES 3.2 `SkiaGL`）+ `wayne_lights_service`（物理 LCD 背光亮度调节正常）+ `com.miui.home`（HyperOS 4 Flutter 桌面完整显示）+ WLAN + 基带（`MPSS.AT.3.1-00777-SDM660`）+ 音频。
-> - 🚧 **下一步（正式版硬化阶段）**：当前 Bring-up 内核仍为临时 `SELinux Permissive`，下一步将采集运行态 SELinux `avc: denied` 日志、恢复原版 `init.rc`、构建最终正式版 **SELinux Enforcing + `rsuntk-KernelSU` + `SUSFS v2.1.0`（目标通过 Momo 4.4.1）** 并发布更新版 Release。
+> - ✅ 已固化修复：**HyperOS 4 Flutter 桌面模糊闪退**（`persist.sys.background_blur_supported=false`）与 **插外置 eSIM/基带 SSR 时 `vendor.ss_ramdump` 触发 `ramdump_read()` 对齐异常导致内核 Panic 死机重启**（`persist.vendor.ssr.enable_ramdumps=0` + `stop vendor.ss_ramdump`）。
+> - 🚧 **已知待修 / 下一步**：当前相机 HAL 上报 `0` 设备（正在排查 `mm-camera` 节点枚举）；Bring-up 内核仍为临时 `SELinux Permissive`，后续将修相机、采集运行态 SELinux `avc: denied` 日志、恢复原版 `init.rc`、构建最终正式版 **SELinux Enforcing + `rsuntk-KernelSU` + `SUSFS v2.1.0`（目标通过 Momo 4.4.1）**。
 
-- **完整刷机包下载（`boot` + `system` 分卷 + `SHA256SUMS.txt`）**：[GitHub Releases · `v1.2-bringup-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.2-bringup-booted)
+- **完整刷机包下载（`boot` + `system` 分卷 + `SHA256SUMS.txt`）**：[GitHub Releases · `v1.3-desktop-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.3-desktop-booted)
 - **一步一步构建教程与全流程排障实录**：[docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md](docs/PORTING_CHRONICLE_AND_BUILD_STEPS.md)
 - **刷机包成分来源清单与刷入指南**：[docs/WAYNE_HYPEROS4_PORT_GUIDE.md](docs/WAYNE_HYPEROS4_PORT_GUIDE.md)
 - **历史旧路线归档**：[docs/README_LEGACY_MI8937.md](docs/README_LEGACY_MI8937.md)
@@ -49,7 +50,7 @@
 
 ## 二、快速刷入（TWRP 静态分区）
 
-从 [Releases · `v1.2-bringup-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.2-bringup-booted) 下载全部文件后合并 `system.img`：
+从 [Releases · `v1.3-desktop-booted`](https://github.com/gaozhenyang56-blip/wayne-hyperos4/releases/tag/v1.3-desktop-booted) 下载全部文件后合并 `system.img`：
 
 ```powershell
 # Windows PowerShell 合并并校验
