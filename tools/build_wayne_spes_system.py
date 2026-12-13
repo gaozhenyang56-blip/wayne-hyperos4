@@ -583,6 +583,19 @@ def main() -> None:
                             else:
                                 kept_lines.append(raw_ln)
                         data = ('\n'.join(kept_lines) + '\n').encode('utf-8')
+                    elif child_rel == 'system/lib/libhwui.so':
+                        # 32-bit companion patch to force HWUI onto SkiaGL (Adreno 512 OpenGL ES 3.2)
+                        # for all 32-bit apps as well:
+                        # 1) 0x387062 (GetBoolProperty("ro.hwui.use_vulkan")) -> mov.w r0, #0x100; bx lr
+                        # 2) 0x38def8 (Properties::overrideRenderPipelineType) -> bx lr (no-op)
+                        buf = bytearray(data)
+                        if bytes(buf[0x387062:0x387068]) != b'\xf0\xb5\x85\xb0\x2b\x48':
+                            raise ValueError('Unexpected bytes in 32-bit libhwui.so at 0x387062')
+                        if bytes(buf[0x38def8:0x38df00]) != b'\x05\x49\x00\x28\x05\x4a\x79\x44':
+                            raise ValueError('Unexpected bytes in 32-bit libhwui.so at 0x38def8')
+                        buf[0x387062:0x387068] = b'\x4f\xf4\x80\x70\x70\x47'  # mov.w r0, #0x100; bx lr
+                        buf[0x38def8:0x38defa] = b'\x70\x47'                  # bx lr
+                        data = bytes(buf)
                     elif child_rel == 'system/lib64/libhwui.so':
                         # Force HWUI to use SkiaGL (Adreno 512 hardware OpenGL ES 3.2) instead of
                         # SkiaVulkan, while leaving /vendor/lib64/hw/vulkan.adreno.so untouched:
