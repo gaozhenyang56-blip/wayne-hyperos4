@@ -771,6 +771,20 @@ def main() -> None:
             total_files += 1
             total_payload_bytes += len(content)
 
+        # Compatibility symlink for wayne /vendor/etc/init/hw/init.qcom.power.rc offline charger
+        if 'system/bin/chargeonlymode' not in seen_paths:
+            sti = tarfile.TarInfo('system/bin/chargeonlymode')
+            sti.type = tarfile.SYMTYPE
+            sti.linkname = 'charger'
+            sti.mode = 0o755
+            sti.uid = 0
+            sti.gid = 0
+            sti.mtime = 1230768000
+            sti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:charger_exec:s0'}
+            tf.addfile(sti)
+            seen_paths.add('system/bin/chargeonlymode')
+            total_symlinks += 1
+
     # Verify all protected paths are present
     missing_protected = sorted(p for p in must_keep if p not in seen_paths)
     if missing_protected:
