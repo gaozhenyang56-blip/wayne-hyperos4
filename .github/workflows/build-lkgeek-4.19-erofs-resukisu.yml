@@ -57,6 +57,10 @@ jobs:
             }
           )
 
+      - name: Apply Android 17 BTF 14-19 and BPF uname patch (SELinux Enforcing)
+        run: |
+          python3 tools/patch_kernel_419_a17_bpf.py kernel_src
+
       - name: Configure vendor/wayne-perf_defconfig + EROFS + ReSukiSU + SUSFS fragment
         run: |
           mkdir -p out
@@ -90,6 +94,8 @@ jobs:
               'CONFIG_KSU_SUSFS_SUS_MOUNT=y',
               'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y',
               'CONFIG_KSU_SUSFS_SPOOF_UNAME=y',
+              'CONFIG_NETFILTER_NETLINK_LOG=y',
+              'CONFIG_NETFILTER_XT_TARGET_NFLOG=y',
           ]
           missing = [r for r in required if r not in cfg]
           if missing:
