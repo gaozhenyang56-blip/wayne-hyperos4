@@ -281,6 +281,28 @@ static const struct btf_kind_operations * const kind_ops[NR_BTF_KINDS] = {"""
     print("Patched kernel/bpf/btf.c with BTF kinds 14..19 ops")
 
 
+def patch_smb_15w_cap(root: pathlib.Path) -> None:
+    p = root / "drivers/power/supply/qcom/smb-lib.c"
+    src = p.read_text(encoding="utf-8")
+    target = (
+        "int smblib_set_charge_param(struct smb_charger *chg,\n"
+        "\t\t\t    struct smb_chg_param *param, int val_u)\n"
+        "{\n"
+        "\tint rc = 0;\n"
+        "\tu8 val_raw;\n"
+    )
+    repl = (
+        target
+        + "\n\t/* wayne hardware safety: cap FCC at 3.2A (~15W peak input) to protect PM660 inductor */\n"
+        + "\tif (param == &chg->param.fcc && val_u > 3200000)\n"
+        + "\t\tval_u = 3200000;\n"
+    )
+    if target not in src:
+        raise SystemExit("Expected smblib_set_charge_param header not found in smb-lib.c")
+    p.write_text(src.replace(target, repl, 1), encoding="utf-8")
+    print("Patched drivers/power/supply/qcom/smb-lib.c with 3.2A (~15W) FCC hard cap")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit(f"Usage: {sys.argv[0]} <kernel_src_dir>")
@@ -288,6 +310,7 @@ def main() -> None:
     patch_sys_c(root)
     patch_btf_h(root)
     patch_btf_c(root)
+    patch_smb_15w_cap(root)
 
 
 if __name__ == "__main__":
