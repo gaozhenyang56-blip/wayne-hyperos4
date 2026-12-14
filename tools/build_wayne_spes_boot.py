@@ -169,8 +169,18 @@ def replace_ramdisk_init(ramdisk_gz: bytes, new_init_bytes: bytes) -> bytes:
     return gzip.compress(bytes(out), compresslevel=9, mtime=0)
 
 
-def build_boot_v0(source_boot: bytes, new_init_bytes: bytes, override_kernel: bytes | None = None) -> Tuple[bytes, dict]:
-    """Rebuild Header v0 boot.img with EROFS system DTB patch and new A17 init."""
+def build_boot_v0(
+    source_boot: bytes,
+    new_init_bytes: bytes,
+    override_kernel: bytes | None = None,
+    enforcing: bool = False,
+) -> Tuple[bytes, dict]:
+    """Rebuild Header v0 boot.img with EROFS system DTB patch and new A17 first-stage init."""
+    if b'Switching root' not in new_init_bytes:
+        raise ValueError(
+            f'Provided init ({len(new_init_bytes)} bytes) lacks first-stage "Switching root" logic; '
+            'pass spes ramdisk first_stage_init (3.2 MB), not system/bin/init!'
+        )
     magic, k_sz, k_addr, r_sz, r_addr, s_sz, s_addr, tags_addr, page_sz, hdr_ver, os_ver = struct.unpack_from(
         '<8s10I', source_boot, 0
     )
@@ -191,6 +201,13 @@ def build_boot_v0(source_boot: bytes, new_init_bytes: bytes, override_kernel: by
     # Set Android 17.0.0 / 2026-08 os_version (0x220001a8) at header offset 0x2c (44)
     # so Qualcomm SDM660 keymaster-3-0 TA configure() matches system/build.prop natively.
     struct.pack_into('<I', header, 44, 0x220001A8)
+    if enforcing:
+        raw_cmd = bytes(header[64:576]).split(b'\x00', 1)[0].decode('utf-8', errors='replace')
+        cleaned_tokens = [tok for tok in raw_cmd.split() if tok != 'androidboot.selinux=permissive']
+        new_cmd = ' '.join(cleaned_tokens).encode('ascii')
+        if len(new_cmd) >= 512:
+            raise ValueError('Rebuilt cmdline exceeds 511 bytes')
+        header[64:576] = new_cmd.ljust(512, b'\x00')
 
     # Recompute Android boot v0 SHA1 id (offset 576..608, 32 bytes; first 20 bytes = SHA1)
     sha1 = hashlib.sha1()
@@ -236,6 +253,7 @@ def main() -> None:
     parser.add_argument('--source-zip', type=pathlib.Path, required=True, help='Current HyperOS 2.0.120 ZIP containing boot.img')
     parser.add_argument('--spes-init', type=pathlib.Path, required=True, help='Extracted spes Android 17 system/bin/init binary')
     parser.add_argument('--kernel-image', type=pathlib.Path, help='Optional replacement Image.gz-dtb (e.g. EROFS-enabled LKGeek 4.19.325)')
+    parser.add_argument('--enforcing', action='store_true', help='Strip androidboot.selinux=permissive from boot cmdline')
     parser.add_argument('--output', type=pathlib.Path, required=True, help='Output boot.img path')
     args = parser.parse_args()
 
@@ -243,7 +261,7 @@ def main() -> None:
         source_boot = zf.read('boot.img')
     new_init = args.spes_init.read_bytes()
     override_kernel = args.kernel_image.read_bytes() if args.kernel_image else None
-    out_boot, report = build_boot_v0(source_boot, new_init, override_kernel=override_kernel)
+    out_boot, report = build_boot_v0(source_boot, new_init, override_kernel=override_kernel, enforcing=args.enforcing)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(out_boot)
     args.output.with_suffix('.img.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
