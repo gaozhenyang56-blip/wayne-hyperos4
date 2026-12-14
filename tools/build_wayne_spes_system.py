@@ -242,6 +242,7 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.surface_flinger.use_content_detection_for_refresh_rate=false',
             '# wayne Adreno 512 (Vulkan 1.0) + HWC 2.1 compositor & HWUI/Flutter stability',
             'debug.hwui.renderer=skiagl',
+            'debug.flutter.renderer=opengles',
             'persist.sys.background_blur_supported=false',
             'ro.hwui.use_vulkan=false',
             'debug.sf.vsync_reactor_ignore_present_fences=1',
