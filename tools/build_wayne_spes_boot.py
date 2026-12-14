@@ -188,6 +188,9 @@ def build_boot_v0(source_boot: bytes, new_init_bytes: bytes, override_kernel: by
     header = bytearray(source_boot[:page_sz])
     struct.pack_into('<I', header, 8, len(patched_kernel))
     struct.pack_into('<I', header, 16, len(patched_ramdisk))
+    # Set Android 17.0.0 / 2026-08 os_version (0x220001a8) at header offset 0x2c (44)
+    # so Qualcomm SDM660 keymaster-3-0 TA configure() matches system/build.prop natively.
+    struct.pack_into('<I', header, 44, 0x220001A8)
 
     # Recompute Android boot v0 SHA1 id (offset 576..608, 32 bytes; first 20 bytes = SHA1)
     sha1 = hashlib.sha1()
