@@ -253,11 +253,30 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'persist.sys.sf.fade.screen=0',
             '# wayne modem SSR stability: disable subsystem_ramdump (ramdump_read unaligned ioremap panic)',
             'persist.vendor.ssr.enable_ramdumps=0',
-            '# wayne 6GB RAM & SDM660 smoothness tuning',
+            '# wayne 4GB/6GB RAM & SDM660 smoothness tuning',
             'persist.sys.miui.camera.boost.enable=false',
             'persist.sys.3rdcamera.boost.enable=false',
-            'ro.config.max_starting_bg=4',
+            'ro.config.max_starting_bg=3',
+            'ro.sys.fw.bg_apps_limit=24',
+            'dalvik.vm.heapgrowthlimit=192m',
+            'dalvik.vm.heapsize=384m',
             'dalvik.vm.dex2oat-threads=4',
+            'dalvik.vm.image-dex2oat-threads=4',
+            'dalvik.vm.boot-dex2oat-threads=4',
+            'persist.sys.miui_animator_sched.bigcores=4-7',
+            'persist.sys.miui_animator_sched.sched_threads=2',
+            'ro.lmk.use_psi=true',
+            'ro.lmk.kill_heaviest_task=true',
+            'ro.lmk.swap_free_low_percentage=20',
+            'ro.lmk.psi_partial_stall_ms=70',
+            'ro.lmk.psi_complete_stall_ms=700',
+            'ro.lmk.thrashing_limit=100',
+            'ro.lmk.thrashing_limit_decay=25',
+            'debug.hwui.use_buffer_age=false',
+            'ro.hwui.texture_cache_size=36',
+            'ro.hwui.layer_cache_size=24',
+            'ro.hwui.r_buffer_cache_size=4',
+            'ro.hwui.path_cache_size=16',
         ])
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
@@ -328,6 +347,19 @@ def main() -> None:
         '/system/lib/libmmcamera2_mct_wayne.so '
         '/vendor/lib/libmmcamera2_mct.so\n'
         '    mount tmpfs tmpfs /vendor/app/mi_connect_service mode=0755,uid=0,gid=0\n'
+        '    mkdir /dev/stune 0755 system system\n'
+        '    mount cgroup none /dev/stune schedtune\n'
+        '    mkdir /dev/stune/top-app 0755 system system\n'
+        '    mkdir /dev/stune/foreground 0755 system system\n'
+        '    mkdir /dev/stune/background 0755 system system\n'
+        '    chown system system /dev/stune/top-app/schedtune.boost\n'
+        '    chown system system /dev/stune/top-app/schedtune.prefer_idle\n'
+        '    chown system system /dev/stune/foreground/schedtune.boost\n'
+        '    chown system system /dev/stune/background/schedtune.boost\n'
+        '    chmod 0664 /dev/stune/top-app/schedtune.boost\n'
+        '    chmod 0664 /dev/stune/top-app/schedtune.prefer_idle\n'
+        '    chmod 0664 /dev/stune/foreground/schedtune.boost\n'
+        '    chmod 0664 /dev/stune/background/schedtune.boost\n'
         '\n'
         'on post-fs-data\n'
         '    setprop persist.sys.background_blur_supported false\n'
@@ -348,6 +380,10 @@ def main() -> None:
         'on property:sys.boot_completed=1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
+        '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
+        'if [ ! -f /data/local/tmp/.wayne_hos4_dexopt_done ]; then '
+        'sleep 30; /system/bin/cmd package compile -m speed-profile -a; '
+        'touch /data/local/tmp/.wayne_hos4_dexopt_done; fi"\n'
     ).encode('utf-8')
 
     wayne_bpfload_path = ROOT / 'work/spes/tether_bpf/wayne_bpfload'
