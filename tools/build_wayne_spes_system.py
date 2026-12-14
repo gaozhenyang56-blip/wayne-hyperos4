@@ -242,7 +242,7 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.surface_flinger.use_content_detection_for_refresh_rate=false',
             '# wayne Adreno 512 (Vulkan 1.0) + HWC 2.1 compositor & HWUI/Flutter stability',
             'debug.hwui.renderer=skiagl',
-            'debug.flutter.renderer=opengles',
+            'debug.flutter.renderer=impelleropengl',
             'persist.sys.background_blur_supported=false',
             'ro.hwui.use_vulkan=false',
             'debug.sf.vsync_reactor_ignore_present_fences=1',
@@ -366,7 +366,7 @@ def main() -> None:
         '    chmod 0664 /dev/stune/background/schedtune.boost\n'
         '\n'
         'on post-fs-data\n'
-        '    setprop debug.flutter.renderer opengles\n'
+        '    setprop debug.flutter.renderer impelleropengl\n'
         '    setprop persist.sys.background_blur_supported false\n'
         '    setprop persist.vendor.ssr.enable_ramdumps 0\n'
         '    stop vendor.ss_ramdump\n'
