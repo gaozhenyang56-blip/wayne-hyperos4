@@ -303,6 +303,16 @@ def patch_smb_15w_cap(root: pathlib.Path) -> None:
     print("Patched drivers/power/supply/qcom/smb-lib.c with 3.2A (~15W) FCC hard cap")
 
 
+def patch_nf_log_makefile(root: pathlib.Path) -> None:
+    p = root / "net/netfilter/Makefile"
+    src = p.read_text(encoding="utf-8")
+    old = "netfilter-$(CONFIG_DEBUG_KERNEL) += nf_log.o"
+    new = "netfilter-y += nf_log.o"
+    if old in src:
+        p.write_text(src.replace(old, new, 1), encoding="utf-8")
+        print("Patched net/netfilter/Makefile to always link nf_log.o for NFLOG")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit(f"Usage: {sys.argv[0]} <kernel_src_dir>")
@@ -311,6 +321,7 @@ def main() -> None:
     patch_btf_h(root)
     patch_btf_c(root)
     patch_smb_15w_cap(root)
+    patch_nf_log_makefile(root)
 
 
 if __name__ == "__main__":
