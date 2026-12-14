@@ -366,6 +366,7 @@ def main() -> None:
         '    chmod 0664 /dev/stune/background/schedtune.boost\n'
         '\n'
         'on post-fs-data\n'
+        '    setprop debug.flutter.renderer opengles\n'
         '    setprop persist.sys.background_blur_supported false\n'
         '    setprop persist.vendor.ssr.enable_ramdumps 0\n'
         '    stop vendor.ss_ramdump\n'
