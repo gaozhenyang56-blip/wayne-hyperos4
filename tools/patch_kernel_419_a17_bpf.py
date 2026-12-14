@@ -311,6 +311,12 @@ def patch_nf_log_makefile(root: pathlib.Path) -> None:
     if old in src:
         p.write_text(src.replace(old, new, 1), encoding="utf-8")
         print("Patched net/netfilter/Makefile to always link nf_log.o for NFLOG")
+    for rel in ("include/net/netfilter/nf_log.h", "net/netfilter/nf_internals.h"):
+        hp = root / rel
+        hsrc = hp.read_text(encoding="utf-8")
+        if "#ifdef CONFIG_DEBUG_KERNEL" in hsrc:
+            hp.write_text(hsrc.replace("#ifdef CONFIG_DEBUG_KERNEL", "#if 1", 1), encoding="utf-8")
+            print(f"Patched {rel} to expose nf_log declarations without CONFIG_DEBUG_KERNEL")
 
 
 def main() -> None:
