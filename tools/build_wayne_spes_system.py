@@ -344,9 +344,6 @@ def main() -> None:
         '/system/bin/wayne_lights_service '
         '/vendor/bin/hw/android.hardware.lights-service.xiaomi_sdm660\n'
         '    restart vendor.light\n'
-        '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
-        '/system/lib/libmmcamera2_mct_wayne.so '
-        '/vendor/lib/libmmcamera2_mct.so\n'
         '    mount tmpfs tmpfs /vendor/app/mi_connect_service mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MiLinkOS2CN mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MIUIQuickSearchBox mode=0755,uid=0,gid=0\n'
@@ -383,6 +380,9 @@ def main() -> None:
         '    stop vendor.ss_ramdump\n'
         '\n'
         'on property:sys.boot_completed=1\n'
+        '    setprop persist.sys.background_blur_supported false\n'
+        '    setprop persist.sys.background_blur_status_default false\n'
+        '    setprop persist.sys.background_blur_setting 0\n'
         '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
@@ -588,6 +588,15 @@ def main() -> None:
                             1,
                         )
                         data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system_ext/lib64/libhyper_os_flutter.so':
+                        # Prevent Impeller OpenGLES NULL-pointer crash at 0xbb0f70 when HyperOS 4
+                        # Flutter Launcher (com.miui.home) dispatches SaveLayerBackdropOp blur filters:
+                        # patch `ldr x5, [x0, #0x28]` (0xf9401405) at foff 0x736158 -> `mov x5, #0` (0xd2800005).
+                        fl_buf = bytearray(data)
+                        if struct.unpack_from('<I', fl_buf, 0x736158)[0] != 0xF9401405:
+                            raise ValueError('Expected ldr x5,[x0,#0x28] at libhyper_os_flutter.so+0x736158 not found')
+                        struct.pack_into('<I', fl_buf, 0x736158, 0xD2800005)
+                        data = bytes(fl_buf)
                     elif child_rel == 'system_ext/lib64/libsurfaceflinger.so':
                         # HWC 2.1 (wayne) returns BAD_CONFIG for HWC 2.4 Attribute::CONFIG_GROUP.
                         # Patch HWComposer::getAttribute error fallback (va 0x398c58) from
