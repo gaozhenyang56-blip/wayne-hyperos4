@@ -248,10 +248,21 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'debug.sf.vsync_reactor_ignore_present_fences=1',
             'debug.sf.latch_unsignaled=1',
             'debug.sf.predict_hwc_composition_strategy=0',
+            'debug.sf.disable_client_composition_cache=0',
+            'debug.sf.early.app.duration=16600000',
+            'debug.sf.early.sf.duration=11600000',
+            'debug.sf.late.app.duration=16600000',
+            'debug.sf.late.sf.duration=11600000',
+            'debug.sf.earlyGl.app.duration=16600000',
+            'debug.sf.earlyGl.sf.duration=13600000',
+            'debug.sf.hwc.min.duration=6000000',
+            'ro.surface_flinger.max_frame_buffer_acquired_buffers=3',
             'ro.surface_flinger.supports_background_blur=0',
             'ro.surface_flinger.use_color_management=false',
             'persist.sys.sf.hwblur.enable=0',
             'persist.sys.sf.fade.screen=0',
+            'persist.log.tag.SurfaceFlinger=F',
+            'persist.traced.enable=0',
             '# wayne modem SSR stability: disable subsystem_ramdump (ramdump_read unaligned ioremap panic)',
             'persist.vendor.ssr.enable_ramdumps=0',
             '# wayne 4GB/6GB RAM & SDM660 smoothness tuning',
@@ -259,8 +270,8 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'persist.sys.3rdcamera.boost.enable=false',
             'ro.config.max_starting_bg=3',
             'ro.sys.fw.bg_apps_limit=24',
-            'dalvik.vm.heapgrowthlimit=192m',
-            'dalvik.vm.heapsize=384m',
+            'dalvik.vm.heapgrowthlimit=256m',
+            'dalvik.vm.heapsize=512m',
             'dalvik.vm.dex2oat-threads=4',
             'dalvik.vm.image-dex2oat-threads=4',
             'dalvik.vm.boot-dex2oat-threads=4',
@@ -273,11 +284,13 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.lmk.psi_complete_stall_ms=700',
             'ro.lmk.thrashing_limit=100',
             'ro.lmk.thrashing_limit_decay=25',
-            'debug.hwui.use_buffer_age=false',
-            'ro.hwui.texture_cache_size=36',
-            'ro.hwui.layer_cache_size=24',
-            'ro.hwui.r_buffer_cache_size=4',
-            'ro.hwui.path_cache_size=16',
+            'debug.hwui.use_buffer_age=true',
+            'debug.hwui.target_cpu_time_percent=70',
+            'ro.hwui.render_ahead=0',
+            'ro.hwui.texture_cache_size=72',
+            'ro.hwui.layer_cache_size=48',
+            'ro.hwui.r_buffer_cache_size=8',
+            'ro.hwui.path_cache_size=32',
         ])
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
@@ -367,20 +380,45 @@ def main() -> None:
         '    setprop debug.flutter.renderer impelleropengl\n'
         '    setprop persist.sys.background_blur_supported false\n'
         '    setprop persist.vendor.ssr.enable_ramdumps 0\n'
+        '    setprop persist.traced.enable 0\n'
         '    stop vendor.ss_ramdump\n'
+        '    stop vendor-displayfeature-hal-1-0\n'
+        '    stop touchfeature-hal-1-0\n'
+        '    stop citsensor-hal-1-1\n'
+        '    stop millet_monitor\n'
+        '    stop traced\n'
+        '    stop iorapd\n'
         '    start logd\n'
         '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
         '/system/lib64/libservice-connectivity_wayne.so '
         '/apex/com.android.tethering/lib64/libservice-connectivity.so\n'
-        '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
-        'sleep 2; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; chmod 0644 /cache/boot_logcat.txt; sync; '
-        'sleep 10; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; chmod 0644 /cache/boot_logcat.txt; sync; '
-        'sleep 25; /system/bin/logcat -d -v time > /cache/boot_logcat.txt; chmod 0644 /cache/boot_logcat.txt; sync"\n'
         '\n'
         'on property:init.svc.vendor.ss_ramdump=running\n'
         '    stop vendor.ss_ramdump\n'
         '\n'
+        'on property:init.svc.vendor-displayfeature-hal-1-0=running\n'
+        '    stop vendor-displayfeature-hal-1-0\n'
+        '\n'
+        'on property:init.svc.touchfeature-hal-1-0=running\n'
+        '    stop touchfeature-hal-1-0\n'
+        '\n'
+        'on property:init.svc.citsensor-hal-1-1=running\n'
+        '    stop citsensor-hal-1-1\n'
+        '\n'
+        'on property:init.svc.millet_monitor=running\n'
+        '    stop millet_monitor\n'
+        '\n'
+        'on property:init.svc.traced=running\n'
+        '    stop traced\n'
+        '\n'
+        'on property:init.svc.iorapd=running\n'
+        '    stop iorapd\n'
+        '\n'
         'on property:sys.boot_completed=1\n'
+        '    write /sys/kernel/mm/lru_gen/enabled 7\n'
+        '    write /proc/sys/vm/swappiness 60\n'
+        '    write /dev/stune/top-app/schedtune.boost 10\n'
+        '    write /dev/stune/top-app/schedtune.prefer_idle 1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
@@ -586,17 +624,48 @@ def main() -> None:
                             1,
                         )
                         data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system/framework/telephony-common.jar':
+                        # Fix external eSIM 15-second SDM660 modem SSR crash loop:
+                        # UiccSlot.checkIsEuiccSupported() checks AnswerToReset.isEuiccSupported(),
+                        # causing Android 17 EuiccCard/ApduSender to auto-send SIM_OPEN_CHANNEL
+                        # (A00000015144414300) -> RIL error 54 (OPERATION_NOT_ALLOWED) -> modem crash.
+                        # Patch `if-nez v0, +6` (0x0039 0x0006) at classes.dex+0x3212f4 -> `nop; nop`
+                        # so checkIsEuiccSupported() always sets mIsEuicc = false and returns.
+                        import zipfile, zlib
+                        zin_buf = io.BytesIO(data)
+                        zout_buf = io.BytesIO()
+                        with zipfile.ZipFile(zin_buf, 'r') as zin, zipfile.ZipFile(zout_buf, 'w') as zout:
+                            for info in zin.infolist():
+                                item_bytes = zin.read(info.filename)
+                                if info.filename == 'classes.dex':
+                                    dex_buf = bytearray(item_bytes)
+                                    if dex_buf[0x3212F4:0x3212F8] != b'\x39\x00\x06\x00':
+                                        raise ValueError(
+                                            'Expected if-nez v0,+6 at telephony-common.jar classes.dex+0x3212f4 not found'
+                                        )
+                                    dex_buf[0x3212F4:0x3212F8] = b'\x00\x00\x00\x00'
+                                    dex_buf[12:32] = hashlib.sha1(dex_buf[32:]).digest()
+                                    struct.pack_into('<I', dex_buf, 8, zlib.adler32(dex_buf[12:]) & 0xFFFFFFFF)
+                                    item_bytes = bytes(dex_buf)
+                                zout.writestr(info, item_bytes, compress_type=info.compress_type)
+                        data = zout_buf.getvalue()
                     elif child_rel == 'system_ext/lib64/libhyper_os_flutter.so':
-                        # Preserve multitask backdrop blur while preventing Impeller OpenGLES NULL crash
-                        # at va 0xbb0f70 (foff 0xba0f70) when x0 == NULL: trampoline from foff 0xba0f68
-                        # to 28-byte zero cave at foff 0x614360 (va 0x624360):
-                        #   cbz x0, +12; ldp q1, q0, [x20, #0x20]; b 0xbb0f6c;
-                        #   ldp x20, x19, [sp, #0x20]; ldp x22, x21, [sp, #0x10]; ldp x29, x30, [sp], #0x30; ret
+                        # 1) Preserve multitask backdrop blur while preventing Impeller OpenGLES NULL crash
+                        #    at va 0xbb0f70 (foff 0xba0f70) when x0 == NULL: trampoline from foff 0xba0f68
+                        #    to 28-byte zero cave at foff 0x614360 (va 0x624360).
+                        # 2) Restore folder / XiaoAi backdrop blur (DlImageFilterType == 0x0a) by redirecting
+                        #    foff 0xbcb13c (va 0xbdb13c) -> 28-byte cave at foff 0x6103c8 (va 0x6203c8)
+                        #    calling MakeGaussianBlur (0xbdad18) with sigma=16.0, TileMode::kClamp (w2=0),
+                        #    and w7=0 (fixing solid-black output caused by uninitialized w7 at +0x164).
                         fl_buf = bytearray(data)
                         if struct.unpack_from('<I', fl_buf, 0xBA0F68)[0] != 0xAD410281:
                             raise ValueError('Expected ldp q1,q0,[x20,#0x20] at libhyper_os_flutter.so+0xba0f68 not found')
                         if fl_buf[0x614360:0x61437C] != b'\x00' * 28:
                             raise ValueError('Expected 28-byte zero cave at libhyper_os_flutter.so+0x614360 not empty')
+                        if struct.unpack_from('<I', fl_buf, 0xBCB13C)[0] != 0xA9007F5F:
+                            raise ValueError('Expected stp xzr,xzr,[x26] at libhyper_os_flutter.so+0xbcb13c not found')
+                        if fl_buf[0x6103C8:0x6103E4] != b'\x00' * 28:
+                            raise ValueError('Expected 28-byte zero cave at libhyper_os_flutter.so+0x6103c8 not empty')
                         struct.pack_into('<I', fl_buf, 0xBA0F68, 0x17E9CCFE)  # b 0x624360
                         struct.pack_into(
                             '<7I',
@@ -609,6 +678,19 @@ def main() -> None:
                             0xA94157F6,  # ldp x22, x21, [sp, #0x10]
                             0xA8C35FFE,  # ldp x29, x30, [sp], #0x30
                             0xD65F03C0,  # ret
+                        )
+                        struct.pack_into('<I', fl_buf, 0xBCB13C, 0x17E914A3)  # b 0x6203c8
+                        struct.pack_into(
+                            '<7I',
+                            fl_buf,
+                            0x6103C8,
+                            0x6F00E405,  # movi v5.2d, #0
+                            0x1E261000,  # fmov s0, #16.0
+                            0x1E261001,  # fmov s1, #16.0
+                            0x52800002,  # mov  w2, #0 (TileMode::kClamp)
+                            0x2A1F03E7,  # mov  w7, wzr ([BlurFilterContents+0x164] = 0, prevents black blur)
+                            0x52800008,  # mov  w8, #0 ([sp, #0x40] = 0)
+                            0x1416EA4E,  # b    0xbdad18 (MakeGaussianBlur)
                         )
                         data = bytes(fl_buf)
                     elif child_rel == 'system_ext/lib64/libsurfaceflinger.so':
