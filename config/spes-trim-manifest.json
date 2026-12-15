@@ -36,7 +36,6 @@
     "product/app/MIUICloudService",
     "product/app/EidService",
     "product/app/SwitchAccess",
-    "product/app/MiWallpaper",
     "product/app/com.xiaomi.macro",
     "product/app/FidoAuthen2",
     "product/app/MSA",
@@ -55,8 +54,7 @@
     "product/priv-app/MIUIFindDeviceCN",
     "product/priv-app/MIShare",
     "system_ext/priv-app/CellBroadcastAppPlatform",
-    "product/app/MIUIGuardProvider",
-    "product/media/theme/.data"
+    "product/app/MIUIGuardProvider"
   ],
   "protected_must_keep": [
     "system/bin/init",
