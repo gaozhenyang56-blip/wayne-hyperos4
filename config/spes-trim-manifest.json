@@ -54,7 +54,11 @@
     "product/priv-app/MIUIFindDeviceCN",
     "product/priv-app/MIShare",
     "system_ext/priv-app/CellBroadcastAppPlatform",
-    "product/app/MIUIGuardProvider"
+    "product/app/MIUIGuardProvider",
+    "product/app/MIUIReporter",
+    "product/app/CatchLog",
+    "product/app/AnalyticsCore",
+    "product/app/GoogleLocationHistory"
   ],
   "protected_must_keep": [
     "system/bin/init",
