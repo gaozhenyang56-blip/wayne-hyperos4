@@ -347,6 +347,7 @@ def main() -> None:
         '    mount tmpfs tmpfs /vendor/app/mi_connect_service mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MiLinkOS2CN mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MIUIQuickSearchBox mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUIAod mode=0755,uid=0,gid=0\n'
         '    write /proc/sys/vm/page-cluster 0\n'
         '    mkdir /dev/stune 0755 system system\n'
         '    mount cgroup none /dev/stune schedtune\n'
@@ -380,9 +381,6 @@ def main() -> None:
         '    stop vendor.ss_ramdump\n'
         '\n'
         'on property:sys.boot_completed=1\n'
-        '    setprop persist.sys.background_blur_supported false\n'
-        '    setprop persist.sys.background_blur_status_default false\n'
-        '    setprop persist.sys.background_blur_setting 0\n'
         '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
@@ -589,13 +587,29 @@ def main() -> None:
                         )
                         data = rc_txt.encode('utf-8')
                     elif child_rel == 'system_ext/lib64/libhyper_os_flutter.so':
-                        # Prevent Impeller OpenGLES NULL-pointer crash at 0xbb0f70 when HyperOS 4
-                        # Flutter Launcher (com.miui.home) dispatches SaveLayerBackdropOp blur filters:
-                        # patch `ldr x5, [x0, #0x28]` (0xf9401405) at foff 0x736158 -> `mov x5, #0` (0xd2800005).
+                        # Preserve multitask backdrop blur while preventing Impeller OpenGLES NULL crash
+                        # at va 0xbb0f70 (foff 0xba0f70) when x0 == NULL: trampoline from foff 0xba0f68
+                        # to 28-byte zero cave at foff 0x614360 (va 0x624360):
+                        #   cbz x0, +12; ldp q1, q0, [x20, #0x20]; b 0xbb0f6c;
+                        #   ldp x20, x19, [sp, #0x20]; ldp x22, x21, [sp, #0x10]; ldp x29, x30, [sp], #0x30; ret
                         fl_buf = bytearray(data)
-                        if struct.unpack_from('<I', fl_buf, 0x736158)[0] != 0xF9401405:
-                            raise ValueError('Expected ldr x5,[x0,#0x28] at libhyper_os_flutter.so+0x736158 not found')
-                        struct.pack_into('<I', fl_buf, 0x736158, 0xD2800005)
+                        if struct.unpack_from('<I', fl_buf, 0xBA0F68)[0] != 0xAD410281:
+                            raise ValueError('Expected ldp q1,q0,[x20,#0x20] at libhyper_os_flutter.so+0xba0f68 not found')
+                        if fl_buf[0x614360:0x61437C] != b'\x00' * 28:
+                            raise ValueError('Expected 28-byte zero cave at libhyper_os_flutter.so+0x614360 not empty')
+                        struct.pack_into('<I', fl_buf, 0xBA0F68, 0x17E9CCFE)  # b 0x624360
+                        struct.pack_into(
+                            '<7I',
+                            fl_buf,
+                            0x614360,
+                            0xB4000060,  # cbz x0, 0x62436c
+                            0xAD410281,  # ldp q1, q0, [x20, #0x20]
+                            0x14163301,  # b 0xbb0f6c
+                            0xA9424FF4,  # ldp x20, x19, [sp, #0x20]
+                            0xA94157F6,  # ldp x22, x21, [sp, #0x10]
+                            0xA8C35FFE,  # ldp x29, x30, [sp], #0x30
+                            0xD65F03C0,  # ret
+                        )
                         data = bytes(fl_buf)
                     elif child_rel == 'system_ext/lib64/libsurfaceflinger.so':
                         # HWC 2.1 (wayne) returns BAD_CONFIG for HWC 2.4 Attribute::CONFIG_GROUP.
