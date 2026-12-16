@@ -6,8 +6,11 @@ CONFIG_EROFS_FS_SECURITY=y
 CONFIG_EROFS_FS_ZIP=y
 CONFIG_EROFS_FS_PCPU_KTHREAD=y
 
-# SukiSU-Ultra (builtin) + SUSFS environment hiding (supports HyperOS 4 zygote_next)
+# ReSukiSU (v3.2.0) + SUSFS 1.5.5 environment hiding (4.19 non-GKI manual hook)
 CONFIG_KSU=y
+# CONFIG_KSU_KPROBES_HOOK is not set
+# CONFIG_KSU_TRACEPOINT_HOOK is not set
+CONFIG_KSU_MANUAL_HOOK=y
 CONFIG_KSU_SUSFS=y
 CONFIG_KSU_SUSFS_SUS_PATH=y
 CONFIG_KSU_SUSFS_SUS_MOUNT=y

@@ -41,11 +41,11 @@ jobs:
           git -C kernel_src checkout FETCH_HEAD
           git -C kernel_src rev-parse HEAD
 
-      - name: Integrate SukiSU-Ultra (builtin) and SUSFS (kernel-4.19)
+      - name: Integrate ReSukiSU (v3.2.0) and SUSFS (kernel-4.19)
         run: |
           rm -rf kernel_src/drivers/kernelsu kernel_src/KernelSU
-          # Full clone (no --depth 1) so git rev-list --count HEAD produces the real latest KSU_VERSION
-          git clone --branch builtin https://github.com/SukiSU-Ultra/SukiSU-Ultra.git kernel_src/KernelSU
+          # Full clone at v3.2.0 (last ReSukiSU release with 4.19 non-GKI + SUSFS 1.5.5 support)
+          git clone --branch v3.2.0 https://github.com/ReSukiSU/ReSukiSU.git kernel_src/KernelSU
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
@@ -54,6 +54,17 @@ jobs:
           cp susfs4ksu/kernel_patches/fs/susfs.c kernel_src/fs/
           cp susfs4ksu/kernel_patches/include/linux/susfs.h kernel_src/include/linux/
           cp susfs4ksu/kernel_patches/include/linux/susfs_def.h kernel_src/include/linux/
+          # Apply SUSFS 1.5.5 patch to ReSukiSU v3.2.0 if not already present
+          if ! grep -q 'config KSU_SUSFS' kernel_src/KernelSU/kernel/Kconfig && [ -f susfs4ksu/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch ]; then
+            (
+              cd kernel_src/KernelSU
+              patch -p1 --fuzz=3 --forward < ../../susfs4ksu/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch || {
+                echo "=== KSU SUSFS REJECTED HUNKS ==="
+                find . -name '*.rej' -exec head -n 60 {} +
+                exit 1
+              }
+            )
+          fi
           # Apply SUSFS 4.19 kernel patch (already verified 0 rejected hunks on LKG_kernel_sdm660)
           (
             cd kernel_src
