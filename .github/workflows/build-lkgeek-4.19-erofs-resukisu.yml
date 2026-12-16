@@ -46,8 +46,16 @@ jobs:
           rm -rf kernel_src/drivers/kernelsu kernel_src/KernelSU
           # Full clone at v3.2.0 (4.19 non-GKI manual hook, real KSU_VERSION, native ReSukiSU Manager support)
           git clone --branch v3.2.0 https://github.com/ReSukiSU/ReSukiSU.git kernel_src/KernelSU
-          # Linux 4.19 does not have MODULE_IMPORT_NS (added in 5.4)
+          # Linux 4.19 compatibility: strip 5.4+ MODULE_IMPORT_NS and convert 5.6+ proc_ops -> file_operations
           grep -rl 'MODULE_IMPORT_NS' kernel_src/KernelSU/kernel/ | xargs -r sed -i '/MODULE_IMPORT_NS/d'
+          sed -i \
+            -e 's/struct proc_ops/struct file_operations/g' \
+            -e 's/\.proc_open/\.open/g' \
+            -e 's/\.proc_read/\.read/g' \
+            -e 's/\.proc_write/\.write/g' \
+            -e 's/\.proc_lseek/\.llseek/g' \
+            -e 's/\.proc_release/\.release/g' \
+            kernel_src/KernelSU/kernel/throne_comm.c
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
