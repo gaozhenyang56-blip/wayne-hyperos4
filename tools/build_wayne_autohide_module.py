@@ -55,7 +55,7 @@ if [ "$ENABLE_PROP_CLEAN" = "1" ] && [ -n "$RESETPROP" ]; then
     "$RESETPROP" -n sys.oem_unlock_allowed 0
 
     # Delete leftover LineageOS / custom ROM vendor properties
-    for key in $("$RESETPROP" | grep -iE '^(ro\.|persist\.)?(lineage|cm\.|los\.|custom\.rom)' | cut -d= -f1 | tr -d '[] '); do
+    for key in $("$RESETPROP" | grep -iE '^(ro\\.|persist\\.)?(lineage|cm\\.|los\\.|custom\\.rom)' | cut -d= -f1 | tr -d '[] '); do
         "$RESETPROP" --delete "$key" >/dev/null 2>&1 && cleaned_props=$((cleaned_props + 1))
     done
 fi
@@ -161,6 +161,14 @@ WEBROOT_INDEX_HTML = """<!doctype html>
 
   <button class="btn" onclick="saveAndApply()">保存并立即应用</button>
   <button class="btn sec" onclick="cleanSdcardLeftovers()">清理 /sdcard/TWRP 等测试残留</button>
+
+  <div class="card" style="margin-top:12px;">
+    <div class="row"><span class="k">配套模块一键安装（ksud）</span><span class="v">自动调用 ReSukiSU</span></div>
+    <div class="sub" style="margin:6px 0 8px;">将 susfs4ksu / Zygisk Next / Tricky Store 等模块 .zip 放入 <code>/sdcard/Download/ksu_modules/</code>，点击即可批量刷入；或粘贴直链下载安装。</div>
+    <button class="btn sec" onclick="installLocalModules()">一键刷入 /sdcard/Download/ksu_modules/*.zip</button>
+    <input type="text" id="t_url" placeholder="或输入模块 .zip 下载直链（https://...）" />
+    <button class="btn sec" onclick="installFromUrl()">下载并安装该模块 ZIP</button>
+  </div>
   <div id="log"></div>
 
 <script>
@@ -228,6 +236,35 @@ async function cleanSdcardLeftovers() {
   try {
     await exec("rm -rf /data/local/tmp/mount_mask /sdcard/TWRP /sdcard/Download/advanced 2>/dev/null");
     document.getElementById("log").textContent = "已清理 /data/local/tmp/mount_mask、/sdcard/TWRP 与 /sdcard/Download/advanced。";
+  } catch (e) {
+    document.getElementById("log").textContent = String(e);
+  }
+}
+
+async function installLocalModules() {
+  const dir = "/sdcard/Download/ksu_modules";
+  document.getElementById("log").textContent = "正在扫描 " + dir + " ...";
+  try {
+    const cmd = `mkdir -p ${dir}; KSUD=$(command -v ksud || echo /data/adb/ksud); [ -x /data/adb/ksu/bin/ksud ] && KSUD=/data/adb/ksu/bin/ksud; cnt=0; for z in ${dir}/*.zip; do [ -f "$z" ] || continue; echo "Installing $z ..."; "$KSUD" module install "$z" 2>&1; cnt=$((cnt+1)); done; [ "$cnt" -eq 0 ] && echo "目录为空：请先将模块 .zip 放到 ${dir}/" || echo "已完成 $cnt 个模块安装，重启后生效！"`;
+    const r = await exec(cmd);
+    document.getElementById("log").textContent = (r.stdout + "\\n" + r.stderr).trim();
+  } catch (e) {
+    document.getElementById("log").textContent = String(e);
+  }
+}
+
+async function installFromUrl() {
+  const url = document.getElementById("t_url").value.trim();
+  if (!url.startsWith("http")) {
+    document.getElementById("log").textContent = "请输入有效的 http/https ZIP 链接";
+    return;
+  }
+  document.getElementById("log").textContent = "正在下载并安装模块...";
+  try {
+    const safeUrl = url.replace(/'/g, "");
+    const cmd = `KSUD=$(command -v ksud || echo /data/adb/ksud); [ -x /data/adb/ksu/bin/ksud ] && KSUD=/data/adb/ksu/bin/ksud; TMP=/data/local/tmp/_dl_mod.zip; rm -f "$TMP"; (curl -fsSL '${safeUrl}' -o "$TMP" || wget -qO "$TMP" '${safeUrl}') && "$KSUD" module install "$TMP" 2>&1 && rm -f "$TMP" && echo "安装成功，重启后生效！" || echo "下载或安装失败（请检查网络/代理）"`;
+    const r = await exec(cmd);
+    document.getElementById("log").textContent = (r.stdout + "\\n" + r.stderr).trim();
   } catch (e) {
     document.getElementById("log").textContent = String(e);
   }
