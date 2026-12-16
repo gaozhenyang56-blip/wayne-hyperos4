@@ -267,6 +267,8 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'persist.sys.sf.fade.screen=0',
             'persist.log.tag.SurfaceFlinger=F',
             'persist.traced.enable=0',
+            'debug.atrace.tags.enableflags=0',
+            'persist.sys.vk.com.miui.home=0',
             '# wayne modem SSR stability: disable subsystem_ramdump (ramdump_read unaligned ioremap panic)',
             'persist.vendor.ssr.enable_ramdumps=0',
             '# wayne 4GB/6GB RAM & SDM660 smoothness tuning',
@@ -393,6 +395,8 @@ def main() -> None:
         '    stop millet_monitor\n'
         '    stop traced\n'
         '    stop iorapd\n'
+        '    stop misight\n'
+        '    stop pipelineinfosuploader\n'
         '    start logd\n'
         '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
         '/system/lib64/libservice-connectivity_wayne.so '
@@ -419,11 +423,18 @@ def main() -> None:
         'on property:init.svc.iorapd=running\n'
         '    stop iorapd\n'
         '\n'
+        'on property:init.svc.misight=running\n'
+        '    stop misight\n'
+        '\n'
+        'on property:init.svc.pipelineinfosuploader=running\n'
+        '    stop pipelineinfosuploader\n'
+        '\n'
         'on property:sys.boot_completed=1\n'
         '    write /sys/kernel/mm/lru_gen/enabled 7\n'
         '    write /proc/sys/vm/swappiness 60\n'
         '    write /dev/stune/top-app/schedtune.boost 10\n'
         '    write /dev/stune/top-app/schedtune.prefer_idle 1\n'
+        '    exec u:r:shell:s0 root root -- /system/bin/device_config put activity_manager_native_boot use_freezer true\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
         'if [ ! -f /data/local/tmp/.wayne_hos4_dexopt_v17_done ]; then '
@@ -555,6 +566,13 @@ def main() -> None:
                         args.extract_init.write_bytes(data)
                     if child_rel in prop_targets:
                         data = patch_build_prop(data, prop_targets[child_rel])
+                    elif child_rel == 'product/etc/device_features/spes.xml':
+                        # Provide wayne.xml so MiuiHome/Settings/SystemUI/MIUIAod find a valid
+                        # device_features profile for ro.product.device=wayne (18:9 ratio screen).
+                        overlays['product/etc/device_features/wayne.xml'] = data.replace(
+                            b'<bool name="is_18x9_ratio_screen">false</bool>',
+                            b'<bool name="is_18x9_ratio_screen">true</bool>',
+                        )
                     elif child_rel == 'system/etc/init/hw/init.rc':
                         # Unblock unencrypted wayne bring-up when legacy keymaster-3-0 aborts,
                         # and start logd early so logcat captures keymaster-3-0 crash.
@@ -629,6 +647,13 @@ def main() -> None:
                             1,
                         )
                         data = rc_txt.encode('utf-8')
+                    elif child_rel == 'product/etc/device_features/spes.xml':
+                        # Provide wayne.xml so MiuiHome/Settings/SystemUI/MIUIAod find a valid
+                        # device_features profile for ro.product.device=wayne (18:9 ratio screen).
+                        overlays['product/etc/device_features/wayne.xml'] = data.replace(
+                            b'<bool name="is_18x9_ratio_screen">false</bool>',
+                            b'<bool name="is_18x9_ratio_screen">true</bool>',
+                        )
                     elif child_rel == 'system/etc/init/hw/init.rc':
                         # Fix 65-second slow boot on unencrypted /data:
                         # odsign fails to create a keystore2 HMAC key ("Boot stage key absent"),
