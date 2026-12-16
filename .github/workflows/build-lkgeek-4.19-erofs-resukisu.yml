@@ -65,7 +65,12 @@ jobs:
           sed -i \
             -e 's/db = &policydb;/db = \&selinux_state.ss->policydb;/' \
             -e 's/selinux_status_update_policyload(0)/selinux_status_update_policyload(\&selinux_state, 0)/' \
+            -e 's/void ksu_apply_kernelsu_rules/void apply_kernelsu_rules/' \
+            -e 's/int ksu_handle_sepolicy/int handle_sepolicy/' \
             kernel_src/KernelSU/kernel/selinux/rules.c
+          # Linux 4.19 compat: copy_from_user_nofault (5.8+) -> copy_from_user, selinux_inode (5.1+) -> inode->i_security
+          sed -i 's/copy_from_user_nofault/copy_from_user/g' kernel_src/KernelSU/kernel/ksud.c
+          sed -i '1i #define selinux_inode(inode) ((struct inode_security_struct *)((inode)->i_security))' kernel_src/KernelSU/kernel/sucompat.c
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
