@@ -57,9 +57,11 @@ jobs:
             -e 's/\.proc_release/\.release/g' \
             kernel_src/KernelSU/kernel/throne_comm.c
           echo 'ccflags-y += -DKSU_COMPAT_HAS_CURRENT_SID' >> kernel_src/KernelSU/kernel/Makefile
-          # Replace 5.x-only sepolicy.c with 4.19 flex_array policydb-compatible sepolicy.c
+          # Replace 5.x-only sepolicy.c & rules.c with 4.19 policydb/selinux_state-compatible versions
           curl -fsSL https://raw.githubusercontent.com/LKDenchin/rsuntk-KernelSU/susfs-v1.5.5/kernel/selinux/sepolicy.c \
             -o kernel_src/KernelSU/kernel/selinux/sepolicy.c
+          curl -fsSL https://raw.githubusercontent.com/LKDenchin/rsuntk-KernelSU/susfs-v1.5.5/kernel/selinux/rules.c \
+            -o kernel_src/KernelSU/kernel/selinux/rules.c
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
