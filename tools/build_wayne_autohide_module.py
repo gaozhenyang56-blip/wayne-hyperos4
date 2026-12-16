@@ -163,11 +163,16 @@ WEBROOT_INDEX_HTML = """<!doctype html>
   <button class="btn sec" onclick="cleanSdcardLeftovers()">清理 /sdcard/TWRP 等测试残留</button>
 
   <div class="card" style="margin-top:12px;">
-    <div class="row"><span class="k">配套模块一键安装（ksud）</span><span class="v">自动调用 ReSukiSU</span></div>
-    <div class="sub" style="margin:6px 0 8px;">将 susfs4ksu / Zygisk Next / Tricky Store 等模块 .zip 放入 <code>/sdcard/Download/ksu_modules/</code>，点击即可批量刷入；或粘贴直链下载安装。</div>
-    <button class="btn sec" onclick="installLocalModules()">一键刷入 /sdcard/Download/ksu_modules/*.zip</button>
-    <input type="text" id="t_url" placeholder="或输入模块 .zip 下载直链（https://...）" />
-    <button class="btn sec" onclick="installFromUrl()">下载并安装该模块 ZIP</button>
+    <div class="row"><span class="k">官方配套模块一键自动下载并刷入</span><span class="v">自动拉取 Latest</span></div>
+    <div class="sub" style="margin:6px 0 8px;">自动查询 GitHub Releases 最新版并调用 ReSukiSU <code>ksud module install</code> 刷入（国内无代理可填加速前缀，留空直连）。</div>
+    <input type="text" id="t_mirror" placeholder="可选 GitHub 加速前缀，例如 https://ghfast.top/ （留空直连）" />
+    <button class="btn" onclick="installAllThree()">一键自动下载并刷入三件套（SUSFS + Zygisk Next + Tricky Store）</button>
+    <button class="btn sec" onclick="installLatestRepo('sidex15/susfs4ksu-module','SUSFS4KSU')">单独安装最新 SUSFS4KSU</button>
+    <button class="btn sec" onclick="installLatestRepo('Dr-TSNG/ZygiskNext','Zygisk Next')">单独安装最新 Zygisk Next</button>
+    <button class="btn sec" onclick="installLatestRepo('5ec1cff/TrickyStore','Tricky Store')">单独安装最新 Tricky Store</button>
+    <button class="btn sec" onclick="installLocalModules()">刷入本地 /sdcard/Download/ksu_modules/*.zip</button>
+    <input type="text" id="t_url" placeholder="或手动粘贴其他模块 .zip 下载直链（https://...）" />
+    <button class="btn sec" onclick="installFromUrl()">下载并安装自定义链接 ZIP</button>
   </div>
   <div id="log"></div>
 
@@ -239,6 +244,39 @@ async function cleanSdcardLeftovers() {
   } catch (e) {
     document.getElementById("log").textContent = String(e);
   }
+}
+
+async function installLatestRepo(repo, label) {
+  const mirror = document.getElementById("t_mirror").value.trim();
+  const logEl = document.getElementById("log");
+  logEl.textContent = `正在获取 ${label} (${repo}) 最新版本...`;
+  try {
+    const safeMirror = mirror.replace(/'/g, "");
+    const cmd = `KSUD=$(command -v ksud || echo /data/adb/ksud); [ -x /data/adb/ksu/bin/ksud ] && KSUD=/data/adb/ksu/bin/ksud; URL=$(curl -fsSL "https://api.github.com/repos/${repo}/releases/latest" | grep -oE 'https://[^"]+\\.zip' | head -n 1); if [ -z "$URL" ]; then echo "[FAIL] 无法获取 ${label} 最新版本链接（请检查网络/代理）"; exit 1; fi; [ -n '${safeMirror}' ] && DL='${safeMirror}'"$URL" || DL="$URL"; echo "Downloading $DL ..."; TMP=/data/local/tmp/_mod_${repo.replace('/','_')}.zip; rm -f "$TMP"; (curl -fsSL "$DL" -o "$TMP" || wget -qO "$TMP" "$DL") && "$KSUD" module install "$TMP" 2>&1 && rm -f "$TMP" && echo "[OK] ${label} 已安装完成！" || echo "[FAIL] ${label} 下载或安装失败"`;
+    const r = await exec(cmd);
+    logEl.textContent = (r.stdout + "\\n" + r.stderr).trim();
+    return r.errno === 0;
+  } catch (e) {
+    logEl.textContent = String(e);
+    return false;
+  }
+}
+
+async function installAllThree() {
+  const logEl = document.getElementById("log");
+  const list = [
+    ["sidex15/susfs4ksu-module", "SUSFS4KSU"],
+    ["Dr-TSNG/ZygiskNext", "Zygisk Next"],
+    ["5ec1cff/TrickyStore", "Tricky Store"],
+  ];
+  let out = [];
+  for (const [repo, label] of list) {
+    logEl.textContent = out.join("\\n") + `\\n正在安装 ${label}...`;
+    const ok = await installLatestRepo(repo, label);
+    out.push((ok ? "✓ " : "✗ ") + label + ": " + logEl.textContent.split("\\n").pop());
+  }
+  out.push("\\n全部流程结束，请重启手机使模块生效！");
+  logEl.textContent = out.join("\\n");
 }
 
 async function installLocalModules() {
