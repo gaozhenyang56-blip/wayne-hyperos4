@@ -57,7 +57,8 @@
     "product/app/MIUIReporter",
     "product/app/CatchLog",
     "product/app/AnalyticsCore",
-    "product/app/GoogleLocationHistory"
+    "product/app/GoogleLocationHistory",
+    "product/app/SoterService"
   ],
   "protected_must_keep": [
     "system/bin/init",

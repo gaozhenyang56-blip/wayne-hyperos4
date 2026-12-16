@@ -175,17 +175,16 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
         f'ro.product.{partition}.brand': 'Xiaomi',
         f'ro.product.{partition}.manufacturer': 'Xiaomi',
         f'ro.product.{partition}.model': 'MI 6X',
-        # Disable all real-time blur props across system/system_ext/product so
-        # product/etc/build.prop cannot re-enable blur and crash com.miui.home on Adreno 512.
-        'ro.surface_flinger.supports_background_blur': '0',
-        'enable_blurs_on_windows': '0',
-        'persist.sys.add_blurnoise_supported': 'false',
-        'persist.sys.background_blur_status_default': 'false',
-        'persist.sys.background_blur_supported': 'false',
-        'persist.sys.sf.disable_blurs': 'true',
-        'ro.launcher.blur.appLaunch': '0',
-        'ro.miui.has_blur': '0',
-        'ro.miui.has_real_blur': '0',
+        # Re-enable SurfaceFlinger / SystemUI / MIUI real-time blur now that Flutter runs on
+        # Impeller OpenGLES + 7-insn NULL guard (restores lockscreen PIN blur, folder blur,
+        # control center blur, and multitask blur without Adreno 512 Vulkan crashes).
+        'ro.surface_flinger.supports_background_blur': '1',
+        'enable_blurs_on_windows': '1',
+        'persist.sys.background_blur_status_default': 'true',
+        'persist.sys.background_blur_supported': 'true',
+        'persist.sys.sf.disable_blurs': 'false',
+        'ro.miui.has_blur': '1',
+        'ro.miui.has_real_blur': '1',
     }
     # Keep spes original ro.build.version.security_patch (2026-08-01) so it strictly
     # matches boot.img header os_version (Android 17.0.0 / 2026-08 -> 0x220001a8)
@@ -243,7 +242,9 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             '# wayne Adreno 512 (Vulkan 1.0) + HWC 2.1 compositor & HWUI/Flutter stability',
             'debug.hwui.renderer=skiagl',
             'debug.flutter.renderer=impelleropengl',
-            'persist.sys.background_blur_supported=false',
+            'persist.sys.background_blur_supported=true',
+            'persist.sys.background_blur_status_default=true',
+            'persist.sys.sf.disable_blurs=false',
             'ro.hwui.use_vulkan=false',
             'debug.sf.vsync_reactor_ignore_present_fences=1',
             'debug.sf.latch_unsignaled=1',
@@ -257,9 +258,12 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'debug.sf.earlyGl.sf.duration=13600000',
             'debug.sf.hwc.min.duration=6000000',
             'ro.surface_flinger.max_frame_buffer_acquired_buffers=3',
-            'ro.surface_flinger.supports_background_blur=0',
+            'ro.surface_flinger.supports_background_blur=1',
+            'enable_blurs_on_windows=1',
+            'ro.miui.has_blur=1',
+            'ro.miui.has_real_blur=1',
             'ro.surface_flinger.use_color_management=false',
-            'persist.sys.sf.hwblur.enable=0',
+            'persist.sys.sf.hwblur.enable=1',
             'persist.sys.sf.fade.screen=0',
             'persist.log.tag.SurfaceFlinger=F',
             'persist.traced.enable=0',
@@ -378,7 +382,8 @@ def main() -> None:
         '\n'
         'on post-fs-data\n'
         '    setprop debug.flutter.renderer impelleropengl\n'
-        '    setprop persist.sys.background_blur_supported false\n'
+        '    setprop persist.sys.background_blur_supported true\n'
+        '    setprop persist.sys.sf.disable_blurs false\n'
         '    setprop persist.vendor.ssr.enable_ramdumps 0\n'
         '    setprop persist.traced.enable 0\n'
         '    stop vendor.ss_ramdump\n'
@@ -419,12 +424,12 @@ def main() -> None:
         '    write /proc/sys/vm/swappiness 60\n'
         '    write /dev/stune/top-app/schedtune.boost 10\n'
         '    write /dev/stune/top-app/schedtune.prefer_idle 1\n'
-        '    exec u:r:shell:s0 root root -- /system/bin/service call SurfaceFlinger 1008 i32 1\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
-        'if [ ! -f /data/local/tmp/.wayne_hos4_dexopt_done ]; then '
-        'sleep 30; /system/bin/cmd package compile -m speed-profile -a; '
-        'touch /data/local/tmp/.wayne_hos4_dexopt_done; fi"\n'
+        'if [ ! -f /data/local/tmp/.wayne_hos4_dexopt_v17_done ]; then '
+        'sleep 25; /system/bin/cmd package compile -m speed -f com.miui.home; '
+        '/system/bin/cmd package compile -m speed-profile -a; '
+        'touch /data/local/tmp/.wayne_hos4_dexopt_v17_done; fi"\n'
     ).encode('utf-8')
 
     wayne_bpfload_path = ROOT / 'work/spes/tether_bpf/wayne_bpfload'
@@ -624,6 +629,25 @@ def main() -> None:
                             1,
                         )
                         data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system/etc/init/hw/init.rc':
+                        # Fix 65-second slow boot on unencrypted /data:
+                        # odsign fails to create a keystore2 HMAC key ("Boot stage key absent"),
+                        # leaving odsign.verification.success=0 -> zygote passes -Xdeny-art-apex-data-files
+                        # and recompiles the entire 30-JAR bootclasspath with dex2oat64+dex2oat32 on EVERY boot.
+                        # Run odrefresh --compile (no-op once cached) and set odsign.verification.success=1
+                        # right before zygote starts so cached boot.art is reused (~105s -> ~35s).
+                        rc_txt = data.decode('utf-8', errors='replace')
+                        old_od = '    wait_for_prop odsign.verification.done 1\n    start statsd'
+                        new_od = (
+                            '    wait_for_prop odsign.verification.done 1\n'
+                            '    exec - root root -- /apex/com.android.art/bin/odrefresh --compile\n'
+                            '    setprop odsign.verification.success 1\n'
+                            '    start statsd'
+                        )
+                        if old_od not in rc_txt:
+                            raise ValueError('Expected odsign.verification.done block not found in init.rc')
+                        rc_txt = rc_txt.replace(old_od, new_od, 1)
+                        data = rc_txt.encode('utf-8')
                     elif child_rel == 'system/framework/telephony-common.jar':
                         # Fix external eSIM 15-second SDM660 modem SSR crash loop:
                         # UiccSlot.checkIsEuiccSupported() checks AnswerToReset.isEuiccSupported(),
@@ -631,6 +655,7 @@ def main() -> None:
                         # (A00000015144414300) -> RIL error 54 (OPERATION_NOT_ALLOWED) -> modem crash.
                         # Patch `if-nez v0, +6` (0x0039 0x0006) at classes.dex+0x3212f4 -> `nop; nop`
                         # so checkIsEuiccSupported() always sets mIsEuicc = false and returns.
+                        # Also 4-byte align uncompressed classes.dex for direct ART mmap.
                         import zipfile, zlib
                         zin_buf = io.BytesIO(data)
                         zout_buf = io.BytesIO()
@@ -647,25 +672,24 @@ def main() -> None:
                                     dex_buf[12:32] = hashlib.sha1(dex_buf[32:]).digest()
                                     struct.pack_into('<I', dex_buf, 8, zlib.adler32(dex_buf[12:]) & 0xFFFFFFFF)
                                     item_bytes = bytes(dex_buf)
+                                    # Pad local header extra field so uncompressed classes.dex data starts on 4-byte boundary
+                                    if info.compress_type == zipfile.ZIP_STORED:
+                                        cur_off = zout_buf.tell()
+                                        data_off = cur_off + 30 + len(info.filename.encode('utf-8')) + len(info.extra)
+                                        pad = (-data_off) % 4
+                                        if pad:
+                                            info.extra = info.extra + (b'\x00' * pad)
                                 zout.writestr(info, item_bytes, compress_type=info.compress_type)
                         data = zout_buf.getvalue()
                     elif child_rel == 'system_ext/lib64/libhyper_os_flutter.so':
-                        # 1) Preserve multitask backdrop blur while preventing Impeller OpenGLES NULL crash
-                        #    at va 0xbb0f70 (foff 0xba0f70) when x0 == NULL: trampoline from foff 0xba0f68
-                        #    to 28-byte zero cave at foff 0x614360 (va 0x624360).
-                        # 2) Restore folder / XiaoAi backdrop blur (DlImageFilterType == 0x0a) by redirecting
-                        #    foff 0xbcb13c (va 0xbdb13c) -> 28-byte cave at foff 0x6103c8 (va 0x6203c8)
-                        #    calling MakeGaussianBlur (0xbdad18) with sigma=16.0, TileMode::kClamp (w2=0),
-                        #    and w7=0 (fixing solid-black output caused by uninitialized w7 at +0x164).
+                        # Preserve backdrop blur while preventing Impeller OpenGLES NULL crash
+                        # at va 0xbb0f70 (foff 0xba0f70) when x0 == NULL: trampoline from foff 0xba0f68
+                        # to 28-byte zero cave at foff 0x614360 (va 0x624360).
                         fl_buf = bytearray(data)
                         if struct.unpack_from('<I', fl_buf, 0xBA0F68)[0] != 0xAD410281:
                             raise ValueError('Expected ldp q1,q0,[x20,#0x20] at libhyper_os_flutter.so+0xba0f68 not found')
                         if fl_buf[0x614360:0x61437C] != b'\x00' * 28:
                             raise ValueError('Expected 28-byte zero cave at libhyper_os_flutter.so+0x614360 not empty')
-                        if struct.unpack_from('<I', fl_buf, 0xBCB13C)[0] != 0xA9007F5F:
-                            raise ValueError('Expected stp xzr,xzr,[x26] at libhyper_os_flutter.so+0xbcb13c not found')
-                        if fl_buf[0x6103C8:0x6103E4] != b'\x00' * 28:
-                            raise ValueError('Expected 28-byte zero cave at libhyper_os_flutter.so+0x6103c8 not empty')
                         struct.pack_into('<I', fl_buf, 0xBA0F68, 0x17E9CCFE)  # b 0x624360
                         struct.pack_into(
                             '<7I',
@@ -678,19 +702,6 @@ def main() -> None:
                             0xA94157F6,  # ldp x22, x21, [sp, #0x10]
                             0xA8C35FFE,  # ldp x29, x30, [sp], #0x30
                             0xD65F03C0,  # ret
-                        )
-                        struct.pack_into('<I', fl_buf, 0xBCB13C, 0x17E914A3)  # b 0x6203c8
-                        struct.pack_into(
-                            '<7I',
-                            fl_buf,
-                            0x6103C8,
-                            0x6F00E405,  # movi v5.2d, #0
-                            0x1E261000,  # fmov s0, #16.0
-                            0x1E261001,  # fmov s1, #16.0
-                            0x52800002,  # mov  w2, #0 (TileMode::kClamp)
-                            0x2A1F03E7,  # mov  w7, wzr ([BlurFilterContents+0x164] = 0, prevents black blur)
-                            0x52800008,  # mov  w8, #0 ([sp, #0x40] = 0)
-                            0x1416EA4E,  # b    0xbdad18 (MakeGaussianBlur)
                         )
                         data = bytes(fl_buf)
                     elif child_rel == 'system_ext/lib64/libsurfaceflinger.so':
