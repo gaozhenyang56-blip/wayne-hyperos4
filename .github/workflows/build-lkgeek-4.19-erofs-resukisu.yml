@@ -57,6 +57,9 @@ jobs:
             -e 's/\.proc_release/\.release/g' \
             kernel_src/KernelSU/kernel/throne_comm.c
           echo 'ccflags-y += -DKSU_COMPAT_HAS_CURRENT_SID' >> kernel_src/KernelSU/kernel/Makefile
+          # Replace 5.x-only sepolicy.c with 4.19 flex_array policydb-compatible sepolicy.c
+          curl -fsSL https://raw.githubusercontent.com/LKDenchin/rsuntk-KernelSU/susfs-v1.5.5/kernel/selinux/sepolicy.c \
+            -o kernel_src/KernelSU/kernel/selinux/sepolicy.c
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
@@ -125,6 +128,13 @@ jobs:
 
       - name: Build Image.gz-dtb
         run: |
+          # Fast-fail verify drivers/kernelsu/ compiles cleanly on 4.19 before full 6-min build
+          make -C kernel_src O="$PWD/out" -j"$(nproc)" ARCH=arm64 \
+            CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump STRIP=llvm-strip \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            drivers/kernelsu/
           make -C kernel_src O="$PWD/out" -j"$(nproc)" ARCH=arm64 \
             CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy \
             OBJDUMP=llvm-objdump STRIP=llvm-strip \
