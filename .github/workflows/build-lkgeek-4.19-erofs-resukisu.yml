@@ -62,6 +62,10 @@ jobs:
             -o kernel_src/KernelSU/kernel/selinux/sepolicy.c
           curl -fsSL https://raw.githubusercontent.com/LKDenchin/rsuntk-KernelSU/susfs-v1.5.5/kernel/selinux/rules.c \
             -o kernel_src/KernelSU/kernel/selinux/rules.c
+          sed -i \
+            -e 's/db = &policydb;/db = \&selinux_state.ss->policydb;/' \
+            -e 's/selinux_status_update_policyload(0)/selinux_status_update_policyload(\&selinux_state, 0)/' \
+            kernel_src/KernelSU/kernel/selinux/rules.c
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
