@@ -566,13 +566,6 @@ def main() -> None:
                         args.extract_init.write_bytes(data)
                     if child_rel in prop_targets:
                         data = patch_build_prop(data, prop_targets[child_rel])
-                    elif child_rel == 'product/etc/device_features/spes.xml':
-                        # Provide wayne.xml so MiuiHome/Settings/SystemUI/MIUIAod find a valid
-                        # device_features profile for ro.product.device=wayne (18:9 ratio screen).
-                        overlays['product/etc/device_features/wayne.xml'] = data.replace(
-                            b'<bool name="is_18x9_ratio_screen">false</bool>',
-                            b'<bool name="is_18x9_ratio_screen">true</bool>',
-                        )
                     elif child_rel == 'system/etc/init/hw/init.rc':
                         # Unblock unencrypted wayne bring-up when legacy keymaster-3-0 aborts,
                         # and start logd early so logcat captures keymaster-3-0 crash.
@@ -647,13 +640,6 @@ def main() -> None:
                             1,
                         )
                         data = rc_txt.encode('utf-8')
-                    elif child_rel == 'product/etc/device_features/spes.xml':
-                        # Provide wayne.xml so MiuiHome/Settings/SystemUI/MIUIAod find a valid
-                        # device_features profile for ro.product.device=wayne (18:9 ratio screen).
-                        overlays['product/etc/device_features/wayne.xml'] = data.replace(
-                            b'<bool name="is_18x9_ratio_screen">false</bool>',
-                            b'<bool name="is_18x9_ratio_screen">true</bool>',
-                        )
                     elif child_rel == 'system/etc/init/hw/init.rc':
                         # Fix 65-second slow boot on unencrypted /data:
                         # odsign fails to create a keystore2 HMAC key ("Boot stage key absent"),
