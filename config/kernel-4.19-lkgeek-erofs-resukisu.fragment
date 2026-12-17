@@ -16,6 +16,12 @@ CONFIG_KSU_MANUAL_HOOK=y
 CONFIG_NETFILTER_NETLINK_LOG=y
 CONFIG_NETFILTER_XT_TARGET_NFLOG=y
 
+# Use Cubic for new TCP connections; keep it built in for the init.rc sysctl.
+CONFIG_TCP_CONG_ADVANCED=y
+CONFIG_TCP_CONG_CUBIC=y
+CONFIG_DEFAULT_CUBIC=y
+CONFIG_DEFAULT_TCP_CONG="cubic"
+
 # Match HyperOS 2 LKGeek-perf camera_v2-oss driver, keep IPA wakelocks & KALLSYMS for KSU/SUSFS
 CONFIG_MSMB_CAMERA=y
 CONFIG_MSMB_CAMERA_OSS=y

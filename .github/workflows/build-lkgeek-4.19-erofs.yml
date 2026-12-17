@@ -96,6 +96,9 @@ jobs:
               'CONFIG_EXT4_FS=y',
               'CONFIG_SECURITY_SELINUX=y',
               'CONFIG_IKCONFIG=y',
+              'CONFIG_TCP_CONG_CUBIC=y',
+              'CONFIG_DEFAULT_CUBIC=y',
+              'CONFIG_DEFAULT_TCP_CONG="cubic"',
           ]
           missing = [r for r in required if r not in cfg.splitlines()]
           if missing:

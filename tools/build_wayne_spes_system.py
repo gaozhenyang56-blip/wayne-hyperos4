@@ -581,6 +581,19 @@ def main() -> None:
                                 if 'earlyBootEnded' in block_line:
                                     repl = '    start logd\n' + repl
                                 rc_txt = rc_txt.replace(block_line, repl, 1)
+                        # Reuse the ART cache on this unencrypted /data device.
+                        # Keep the odsign wait bypass above, then compile before zygote.
+                        old_od = '    # wayne bringup bypass: wait_for_prop odsign.verification.done 1\n    start statsd'
+                        new_od = (
+                            '    # wayne bringup bypass: wait_for_prop odsign.verification.done 1\n'
+                            '    write /proc/sys/net/ipv4/tcp_congestion_control cubic\n'
+                            '    exec - root root -- /apex/com.android.art/bin/odrefresh --compile\n'
+                            '    setprop odsign.verification.success 1\n'
+                            '    start statsd'
+                        )
+                        if old_od not in rc_txt:
+                            raise ValueError('Expected odsign bypass before statsd not found in init.rc')
+                        rc_txt = rc_txt.replace(old_od, new_od, 1)
                         data = rc_txt.encode('utf-8')
                     elif child_rel == 'system/bin/netd':
                         # Also prepare system/bin/wayne_netd (comm != "netd" -> gets real 4.19.325 uname
@@ -639,25 +652,6 @@ def main() -> None:
                             '    # wayne bringup: bypass netd1shot reboot_on_failure',
                             1,
                         )
-                        data = rc_txt.encode('utf-8')
-                    elif child_rel == 'system/etc/init/hw/init.rc':
-                        # Fix 65-second slow boot on unencrypted /data:
-                        # odsign fails to create a keystore2 HMAC key ("Boot stage key absent"),
-                        # leaving odsign.verification.success=0 -> zygote passes -Xdeny-art-apex-data-files
-                        # and recompiles the entire 30-JAR bootclasspath with dex2oat64+dex2oat32 on EVERY boot.
-                        # Run odrefresh --compile (no-op once cached) and set odsign.verification.success=1
-                        # right before zygote starts so cached boot.art is reused (~105s -> ~35s).
-                        rc_txt = data.decode('utf-8', errors='replace')
-                        old_od = '    wait_for_prop odsign.verification.done 1\n    start statsd'
-                        new_od = (
-                            '    wait_for_prop odsign.verification.done 1\n'
-                            '    exec - root root -- /apex/com.android.art/bin/odrefresh --compile\n'
-                            '    setprop odsign.verification.success 1\n'
-                            '    start statsd'
-                        )
-                        if old_od not in rc_txt:
-                            raise ValueError('Expected odsign.verification.done block not found in init.rc')
-                        rc_txt = rc_txt.replace(old_od, new_od, 1)
                         data = rc_txt.encode('utf-8')
                     elif child_rel == 'system/framework/telephony-common.jar':
                         # Fix external eSIM 15-second SDM660 modem SSR crash loop:

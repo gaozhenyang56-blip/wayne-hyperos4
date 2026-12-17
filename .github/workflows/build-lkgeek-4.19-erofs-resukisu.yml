@@ -127,6 +127,9 @@ jobs:
               'CONFIG_KSU_MANUAL_HOOK=y',
               'CONFIG_NETFILTER_NETLINK_LOG=y',
               'CONFIG_NETFILTER_XT_TARGET_NFLOG=y',
+              'CONFIG_TCP_CONG_CUBIC=y',
+              'CONFIG_DEFAULT_CUBIC=y',
+              'CONFIG_DEFAULT_TCP_CONG="cubic"',
           ]
           missing = [r for r in required if r not in cfg]
           if missing:
