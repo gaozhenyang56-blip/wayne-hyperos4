@@ -11,6 +11,7 @@
 - 本地旧 `work/spes/diag_hw/console-ramoops-0.txt` 对应 `4.19.325-Scarlet-X-v10.0`，栈为 `subsystem_ramdu / ramdump_read / __memcpy`；不能将其归属于这次 v1.7 故障。
 - v1.7 CI 的 `kernel.config` 开启 `CONFIG_PSTORE=y`、`CONFIG_PSTORE_RAM=y`、`CONFIG_PSTORE_CONSOLE=y`。镜像内嵌 IKCONFIG 却标识为 Linux 4.19.152 且没有 PSTORE/KSU，与构建配置不符；不能单独依赖 `/proc/config.gz` 判断功能。
 - 用户手动重启后确认再次进入 Fastboot。Windows 枚举到 `VID_18D1&PID_D00D`，但错误码 28（缺少驱动），Fastboot CLI 暂时无法访问。
+- 后续从小米官方 Mi Unlock 下载页链接的工具包仅提取 USB 驱动，经核对硬件 ID 和微软有效目录签名后，通过 Windows `pnputil` 安装。Windows 事件 400/410 确认 `oem132.inf`、WinUSB 已配置并成功启动；随后手机未出现在当前 USB 枚举列表，等待用户更换接口/数据线。未运行解锁工具，也未发送 Fastboot 启动、重启或刷写命令。
 - 在拿到本次对应栈之前，ReSukiSU 早期 panic 和 `selinux_state.ss` 解引用均为候选原因，尚未证实。未实施猜测性内核修复，也未替换 Release。
 
 只读采集工具：
