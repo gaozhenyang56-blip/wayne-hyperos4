@@ -44,6 +44,24 @@ jobs:
       - name: Integrate latest rsuntk/KernelSU (RKSU master, KSU_VERSION=32733, native 4.19)
         run: |
           rm -rf kernel_src/drivers/kernelsu kernel_src/KernelSU
+          # Disable legacy manual KSU 1.0 hooks pre-baked in LKG_kernel_sdm660 (RKSU 32733 uses syscall_table + LSM hooks)
+          python3 - <<'PY'
+          import pathlib, re
+          root = pathlib.Path('kernel_src')
+          legacy_syms = ('ksu_handle_', 'ksu_execveat_hook', 'ksu_vfs_read_hook', 'ksu_input_hook', 'ksu_sucompat_non_kp')
+          for sub in ('fs', 'drivers/input', 'kernel', 'security'):
+              base = root / sub
+              if not base.exists():
+                  continue
+              for p in base.rglob('*.[ch]'):
+                  txt = p.read_text(errors='ignore')
+                  if any(s in txt for s in legacy_syms):
+                      new_txt = re.sub(r'#ifdef\s+CONFIG_KSU\b', '#if 0 /* legacy manual hook disabled for RKSU 32733 */', txt)
+                      new_txt = re.sub(r'defined\s*\(\s*CONFIG_KSU\s*\)', '0', new_txt)
+                      if new_txt != txt:
+                          p.write_text(new_txt)
+                          print(f'Disabled legacy manual KSU hook in {p}')
+          PY
           git clone --depth 1 --branch master https://github.com/rsuntk/KernelSU.git kernel_src/KernelSU
           git -C kernel_src/KernelSU rev-parse HEAD
           grep -E 'KSU_VERSION=' kernel_src/KernelSU/kernel/Makefile
