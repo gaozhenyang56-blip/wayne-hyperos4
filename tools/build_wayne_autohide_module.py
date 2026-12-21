@@ -10,10 +10,10 @@ import zipfile
 
 MODULE_PROP = """id=wayne_hos4_autohide
 name=Xiaomi 6X HyperOS 4 Auto-Hide (SUSFS + Prop Clean)
-version=v1.2
-versionCode=120
+version=v1.3
+versionCode=130
 author=wayne-hyperos4
-description=Auto-configures SUSFS4KSU hiding flags, cleans vendor Lineage/debug props via resetprop, avoids uname/proc_version mismatch, and provides non-blocking WebUI module installer.
+description=Persists SUSFS4KSU hiding flags, strips androidboot.selinux=permissive from cmdline, redirects vendor Lineage selinux text files via world-readable SUSFS open_redirect, cleans props, and provides non-blocking WebUI.
 """
 
 DEFAULT_CONF = """ENABLE_UNAME_SPOOF=0
@@ -23,7 +23,7 @@ ENABLE_SUSFS_HIDE=1
 ENABLE_TMP_CLEAN=1
 """
 
-APPLY_SH = """#!/system/bin/sh
+APPLY_SH = r"""#!/system/bin/sh
 MODDIR="${0%/*}"
 CONF="/data/adb/wayne_autohide.conf"
 STATUS="/data/adb/wayne_autohide_status.txt"
@@ -68,10 +68,36 @@ if [ -n "$SUSFS" ]; then
     fi
     if [ "$ENABLE_SUSFS_HIDE" = "1" ]; then
         "$SUSFS" enable_log 0 >/dev/null 2>&1
-        for hp in /sdcard/TWRP /storage/emulated/0/TWRP /sdcard/Download/advanced /storage/emulated/0/Download/advanced /data/local/tmp/mount_mask /data/adb/ksu /data/adb/modules; do
+        for hp in /data/media/0/TWRP /sdcard/TWRP /storage/emulated/0/TWRP /data/media/0/Download/advanced /sdcard/Download/advanced /storage/emulated/0/Download/advanced /data/local/tmp/mount_mask /data/adb/ksu /data/adb/modules; do
             [ -e "$hp" ] && "$SUSFS" add_sus_path "$hp" >/dev/null 2>&1
         done
         "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1
+
+        # Strip androidboot.selinux=permissive from /proc/cmdline via SUSFS cmdline spoof
+        if grep -q 'androidboot\.selinux=permissive' /proc/cmdline 2>/dev/null; then
+            CLEAN_CMD=$(sed 's/androidboot\.selinux=permissive//g; s/  */ /g' /proc/cmdline)
+            printf '%s' "$CLEAN_CMD" > /data/adb/wayne_clean_cmdline.txt
+            chmod 0644 /data/adb/wayne_clean_cmdline.txt
+            "$SUSFS" set_cmdline_or_bootconfig /data/adb/wayne_clean_cmdline.txt >/dev/null 2>&1
+        fi
+
+        # Sanitize vendor SELinux text files containing LineageOS labels using world-traversable dir + SUSFS open_redirect
+        CLEAN_DIR="/dev/.wayne_clean_se"
+        mkdir -p "$CLEAN_DIR"
+        chmod 0755 "$CLEAN_DIR"
+        chcon u:object_r:vendor_configs_file:s0 "$CLEAN_DIR" 2>/dev/null || true
+        for sf in /vendor/etc/selinux/vendor_hwservice_contexts /vendor/etc/selinux/plat_pub_versioned.cil /vendor/etc/selinux/vendor_sepolicy.cil.bak /vendor/etc/selinux/vendor_service_contexts; do
+            if [ -f "$sf" ] && grep -iq 'lineage' "$sf" 2>/dev/null; then
+                bn=$(basename "$sf")
+                out="$CLEAN_DIR/$bn"
+                grep -iv 'lineage' "$sf" > "$out" 2>/dev/null
+                chmod 0644 "$out"
+                chcon u:object_r:vendor_configs_file:s0 "$out" 2>/dev/null || true
+                "$SUSFS" add_open_redirect "$sf" "$out" >/dev/null 2>&1
+            fi
+        done
+        "$SUSFS" add_sus_path "$CLEAN_DIR" >/dev/null 2>&1
+
         # Auto-enable core SUSFS4KSU module hiding flags if installed
         S_CFG="/data/adb/susfs4ksu/config.sh"
         if [ -f "$S_CFG" ]; then
@@ -86,10 +112,10 @@ if [ -n "$SUSFS" ]; then
                 -e 's/^spoof_uname=.*/spoof_uname=0/' \
                 "$S_CFG" 2>/dev/null
         fi
-        S_LOOP="/data/adb/susfs4ksu/sus_path_loop.txt"
-        if [ -f "$S_LOOP" ]; then
-            for sp in /storage/emulated/0/TWRP /sdcard/TWRP /storage/emulated/0/Download/advanced /sdcard/Download/advanced; do
-                grep -qxF "$sp" "$S_LOOP" 2>/dev/null || echo "$sp" >> "$S_LOOP"
+        S_PATH="/data/adb/susfs4ksu/sus_path.txt"
+        if [ -f "$S_PATH" ]; then
+            for sp in /data/media/0/TWRP /sdcard/TWRP /storage/emulated/0/TWRP /data/media/0/Download/advanced /sdcard/Download/advanced /storage/emulated/0/Download/advanced; do
+                grep -qxF "$sp" "$S_PATH" 2>/dev/null || echo "$sp" >> "$S_PATH"
             done
         fi
     fi
