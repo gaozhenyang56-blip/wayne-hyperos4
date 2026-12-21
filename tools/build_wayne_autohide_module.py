@@ -10,13 +10,13 @@ import zipfile
 
 MODULE_PROP = """id=wayne_hos4_autohide
 name=Xiaomi 6X HyperOS 4 Auto-Hide (SUSFS + Prop Clean)
-version=v1.1
-versionCode=110
+version=v1.2
+versionCode=120
 author=wayne-hyperos4
-description=Auto-configures SUSFS uname/path/log hiding, cleans vendor Lineage/debug props via resetprop, and provides non-blocking WebUI module installer with progress bar & live logs.
+description=Auto-configures SUSFS4KSU hiding flags, cleans vendor Lineage/debug props via resetprop, avoids uname/proc_version mismatch, and provides non-blocking WebUI module installer.
 """
 
-DEFAULT_CONF = """ENABLE_UNAME_SPOOF=1
+DEFAULT_CONF = """ENABLE_UNAME_SPOOF=0
 SPOOF_UNAME="4.19.325-perf-g8f2a1d3c9b4e"
 ENABLE_PROP_CLEAN=1
 ENABLE_SUSFS_HIDE=1
@@ -54,8 +54,8 @@ if [ "$ENABLE_PROP_CLEAN" = "1" ] && [ -n "$RESETPROP" ]; then
     "$RESETPROP" -n ro.boot.veritymode enforcing
     "$RESETPROP" -n sys.oem_unlock_allowed 0
 
-    # Delete leftover LineageOS / custom ROM vendor properties
-    for key in $("$RESETPROP" | grep -iE '^(ro\\.|persist\\.)?(lineage|cm\\.|los\\.|custom\\.rom)' | cut -d= -f1 | tr -d '[] '); do
+    # Delete leftover LineageOS / custom ROM vendor properties (resetprop outputs [key]: [val])
+    for key in $("$RESETPROP" | sed -n 's/^\[\([^]]*\)\].*/\1/p' | grep -iE '^(ro\.|persist\.)?(lineage|cm\.|los\.|custom\.rom)'); do
         "$RESETPROP" --delete "$key" >/dev/null 2>&1 && cleaned_props=$((cleaned_props + 1))
     done
 fi
@@ -68,10 +68,30 @@ if [ -n "$SUSFS" ]; then
     fi
     if [ "$ENABLE_SUSFS_HIDE" = "1" ]; then
         "$SUSFS" enable_log 0 >/dev/null 2>&1
-        for hp in /sdcard/TWRP /data/local/tmp/mount_mask /data/adb/ksu /data/adb/modules; do
+        for hp in /sdcard/TWRP /storage/emulated/0/TWRP /sdcard/Download/advanced /storage/emulated/0/Download/advanced /data/local/tmp/mount_mask /data/adb/ksu /data/adb/modules; do
             [ -e "$hp" ] && "$SUSFS" add_sus_path "$hp" >/dev/null 2>&1
         done
         "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1
+        # Auto-enable core SUSFS4KSU module hiding flags if installed
+        S_CFG="/data/adb/susfs4ksu/config.sh"
+        if [ -f "$S_CFG" ]; then
+            sed -i \
+                -e 's/^susfs_log=.*/susfs_log=0/' \
+                -e 's/^hide_cusrom=.*/hide_cusrom=1/' \
+                -e 's/^hide_vendor_sepolicy=.*/hide_vendor_sepolicy=1/' \
+                -e 's/^hide_compat_matrix=.*/hide_compat_matrix=1/' \
+                -e 's/^spoof_cmdline=.*/spoof_cmdline=1/' \
+                -e 's/^hide_loops=.*/hide_loops=1/' \
+                -e 's/^avc_log_spoofing=.*/avc_log_spoofing=1/' \
+                -e 's/^spoof_uname=.*/spoof_uname=0/' \
+                "$S_CFG" 2>/dev/null
+        fi
+        S_LOOP="/data/adb/susfs4ksu/sus_path_loop.txt"
+        if [ -f "$S_LOOP" ]; then
+            for sp in /storage/emulated/0/TWRP /sdcard/TWRP /storage/emulated/0/Download/advanced /sdcard/Download/advanced; do
+                grep -qxF "$sp" "$S_LOOP" 2>/dev/null || echo "$sp" >> "$S_LOOP"
+            done
+        fi
     fi
 fi
 
@@ -380,7 +400,7 @@ WEBROOT_INDEX_HTML = """<!doctype html>
   </div>
 
   <div class="card">
-    <div class="row"><span class="k">伪装内核 uname（隐藏 LKGeek）</span><input type="checkbox" id="c_uname" checked /></div>
+    <div class="row"><span class="k">伪装内核 uname（易触发 MISMATCH，建议关闭）</span><input type="checkbox" id="c_uname" /></div>
     <input type="text" id="t_uname" value="4.19.325-perf-g8f2a1d3c9b4e" />
     <div class="row"><span class="k">清理 Lineage / 解锁态属性</span><input type="checkbox" id="c_prop" checked /></div>
     <div class="row"><span class="k">启用 SUSFS 路径/挂载/日志隐藏</span><input type="checkbox" id="c_susfs" checked /></div>
