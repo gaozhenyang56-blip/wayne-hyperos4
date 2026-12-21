@@ -319,6 +319,28 @@ def patch_nf_log_makefile(root: pathlib.Path) -> None:
             print(f"Patched {rel} to expose nf_log declarations without CONFIG_DEBUG_KERNEL")
 
 
+def patch_modem_sfr_smem421(root: pathlib.Path) -> None:
+    p = root / "drivers/soc/qcom/pil-q6v5-mss.c"
+    src = p.read_text(encoding="utf-8")
+    target = (
+        "\tif (drv->q6->smem_id == -1)\n"
+        "\t\treturn;\n"
+        "\n"
+        "\tsmem_reason = qcom_smem_get(QCOM_SMEM_HOST_ANY, drv->q6->smem_id,\n"
+        "\t\t\t\t\t\t\t\t&size);"
+    )
+    repl = (
+        "\t/* wayne diag: fallback to SDM660 SMEM_SSR_REASON_MSS0 (421) when DT omits smem_id */\n"
+        "\tsmem_reason = qcom_smem_get(QCOM_SMEM_HOST_ANY,\n"
+        "\t\t\t(drv->q6->smem_id == -1) ? 421 : drv->q6->smem_id,\n"
+        "\t\t\t&size);"
+    )
+    if target not in src:
+        raise SystemExit("Expected log_modem_sfr smem_id block not found in pil-q6v5-mss.c")
+    p.write_text(src.replace(target, repl, 1), encoding="utf-8")
+    print("Patched drivers/soc/qcom/pil-q6v5-mss.c to log SMEM 421 modem SFR")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit(f"Usage: {sys.argv[0]} <kernel_src_dir>")
@@ -328,6 +350,7 @@ def main() -> None:
     patch_btf_c(root)
     patch_smb_15w_cap(root)
     patch_nf_log_makefile(root)
+    patch_modem_sfr_smem421(root)
 
 
 if __name__ == "__main__":

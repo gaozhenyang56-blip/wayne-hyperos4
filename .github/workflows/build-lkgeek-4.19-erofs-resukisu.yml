@@ -1,4 +1,4 @@
-name: Build LKGeek 4.19.325 wayne kernel with EROFS + RKSU (32733)
+name: Build LKGeek 4.19.325 wayne kernel with EROFS + SUSFS 1.5.5 + SMEM421 + Cubic
 
 on:
   workflow_dispatch:
@@ -41,66 +41,16 @@ jobs:
           git -C kernel_src checkout FETCH_HEAD
           git -C kernel_src rev-parse HEAD
 
-      - name: Integrate latest rsuntk/KernelSU (RKSU master, KSU_VERSION=32733, safe 4.19 manual+LSM hooks)
+      - name: Integrate proven LKDenchin/rsuntk-KernelSU (susfs-v1.5.5, full history for KSU_VERSION)
         run: |
           rm -rf kernel_src/drivers/kernelsu kernel_src/KernelSU
-          # Adapt LKG_kernel_sdm660 manual hooks to RKSU 32733 (no syscall_table tampering):
-          # - Keep fs/open.c (ksu_handle_faccessat) & fs/stat.c (ksu_handle_stat)
-          # - Disable fs/read_write.c (RKSU uses security_file_permission LSM) & drivers/input/input.c (RKSU has own input handler)
-          # - Simplify fs/exec.c to call ksu_handle_execveat directly
-          # - Add ksu_handle_sys_reboot hook in kernel/reboot.c
-          python3 - <<'PY'
-          import pathlib, re
-          root = pathlib.Path('kernel_src')
-          for rel in ('fs/read_write.c', 'drivers/input/input.c'):
-              p = root / rel
-              if p.exists():
-                  txt = p.read_text(errors='ignore')
-                  new_txt = re.sub(r'#ifdef\s+CONFIG_KSU\b', '#if 0 /* replaced by RKSU 32733 LSM/input */', txt)
-                  if new_txt != txt:
-                      p.write_text(new_txt)
-                      print(f'Disabled legacy hook in {p}')
-          exec_p = root / 'fs/exec.c'
-          if exec_p.exists():
-              txt = exec_p.read_text(errors='ignore')
-              # Replace legacy externs & if (unlikely(ksu_execveat_hook)) ... else ksu_handle_execveat_sucompat(...)
-              txt = re.sub(r'extern\s+bool\s+ksu_execveat_hook\b[^;]*;', '', txt)
-              txt = re.sub(r'extern\s+int\s+ksu_handle_execveat_sucompat\b[^;]*;', '', txt)
-              txt = re.sub(
-                  r'if\s*\(\s*unlikely\s*\(\s*ksu_execveat_hook\s*\)\s*\)\s*'
-                  r'(ksu_handle_execveat\s*\([^;]*\)\s*;)\s*'
-                  r'else\s+ksu_handle_execveat_sucompat\s*\([^;]*\)\s*;',
-                  r'\1',
-                  txt,
-                  flags=re.S,
-              )
-              exec_p.write_text(txt)
-              print('Adapted fs/exec.c to call ksu_handle_execveat directly')
-          reboot_p = root / 'kernel/reboot.c'
-          if reboot_p.exists():
-              txt = reboot_p.read_text(errors='ignore')
-              if 'ksu_handle_sys_reboot' not in txt:
-                  m = re.search(r'(SYSCALL_DEFINE4\s*\(\s*reboot\s*,[^{]*\{)', txt)
-                  assert m, 'SYSCALL_DEFINE4(reboot, ...) not found in kernel/reboot.c'
-                  hook = (
-                      '\n#ifdef CONFIG_KSU\n'
-                      '\textern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);\n'
-                      '\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n'
-                      '#endif\n'
-                  )
-                  txt = txt[:m.end()] + hook + txt[m.end():]
-                  reboot_p.write_text(txt)
-                  print('Added ksu_handle_sys_reboot manual hook to kernel/reboot.c')
-          PY
-          git clone --depth 1 --branch master https://github.com/rsuntk/KernelSU.git kernel_src/KernelSU
-          git -C kernel_src/KernelSU rev-parse HEAD
-          grep -E 'KSU_VERSION=' kernel_src/KernelSU/kernel/Makefile
+          git clone --branch susfs-v1.5.5 https://github.com/LKDenchin/rsuntk-KernelSU.git kernel_src/KernelSU
           ln -s ../KernelSU/kernel kernel_src/drivers/kernelsu
           test -f kernel_src/drivers/kernelsu/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' kernel_src/drivers/Kconfig || sed -i '$i source "drivers/kernelsu/Kconfig"' kernel_src/drivers/Kconfig
           grep -q 'kernelsu/' kernel_src/drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel_src/drivers/Makefile
 
-      - name: Apply Android 17 BTF 14-19, BPF uname, NFLOG and 15W PM660 cap patch
+      - name: Apply Android 17 BTF 14-19, BPF uname, NFLOG, 15W PM660 cap, and SMEM 421 modem SFR patch
         run: |
           python3 tools/patch_kernel_419_a17_bpf.py kernel_src
           if [ "${{ inputs.force_selinux_permissive }}" = "true" ]; then
@@ -119,7 +69,7 @@ jobs:
           PY
           fi
 
-      - name: Configure vendor/wayne-oss-perf_defconfig + EROFS + RKSU fragment
+      - name: Configure vendor/wayne-oss-perf_defconfig + EROFS + SUSFS 1.5.5 + Cubic fragment
         run: |
           mkdir -p out
           make -C kernel_src O="$PWD/out" ARCH=arm64 \
@@ -136,7 +86,7 @@ jobs:
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             olddefconfig
 
-      - name: Verify mandatory EROFS, RKSU, and TCP Cubic config flags
+      - name: Verify mandatory EROFS, KSU, SUSFS 1.5.5, and TCP Cubic config flags
         run: |
           python3 - <<'PY'
           import pathlib
@@ -147,10 +97,7 @@ jobs:
               'CONFIG_EROFS_FS_SECURITY=y',
               'CONFIG_EROFS_FS_ZIP=y',
               'CONFIG_KSU=y',
-              '# CONFIG_KSU_TAMPER_SYSCALL_TABLE is not set',
-              '# CONFIG_KSU_HACK_ARM64_BRANCH_LINK is not set',
-              'CONFIG_KSU_LSM_SECURITY_HOOKS=y',
-              'CONFIG_KSU_NOPRINTK=y',
+              'CONFIG_KSU_SUSFS=y',
               'CONFIG_NETFILTER_NETLINK_LOG=y',
               'CONFIG_NETFILTER_XT_TARGET_NFLOG=y',
               'CONFIG_TCP_CONG_CUBIC=y',
@@ -159,12 +106,12 @@ jobs:
           ]
           missing = [r for r in required if r not in cfg]
           if missing:
-              print('=== KSU lines in out/.config ===')
+              print('=== KSU/SUSFS/TCP lines in out/.config ===')
               for ln in cfg:
-                  if 'KSU' in ln or 'TCP_CONG' in ln:
+                  if 'KSU' in ln or 'SUSFS' in ln or 'TCP_CONG' in ln:
                       print(' ', ln)
               raise SystemExit(f'Missing required kernel config flags: {missing}')
-          print('All mandatory EROFS + RKSU (32733) + Cubic flags verified in out/.config')
+          print('All mandatory EROFS + KSU + SUSFS 1.5.5 + Cubic flags verified in out/.config')
           PY
 
       - name: Build Image.gz-dtb
@@ -174,61 +121,51 @@ jobs:
             OBJDUMP=llvm-objdump STRIP=llvm-strip \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            prepare init/ security/selinux/
-          make -C kernel_src O="$PWD/out" -j"$(nproc)" ARCH=arm64 \
-            CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump STRIP=llvm-strip \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            drivers/kernelsu/
-          make -C kernel_src O="$PWD/out" -j"$(nproc)" ARCH=arm64 \
-            CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump STRIP=llvm-strip \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             Image.gz-dtb
 
-      - name: Verify built Image.gz-dtb EROFS + RKSU symbols
+      - name: Verify built Image.gz-dtb EROFS + KSU + SUSFS + SMEM421 symbols
         run: |
           python3 - <<'PY'
-          import gzip, hashlib, json, pathlib, re
+          import gzip, hashlib, json, pathlib, re, subprocess
           img = pathlib.Path('out/arch/arm64/boot/Image.gz-dtb')
           blob = img.read_bytes()
           dtb_off = blob.find(b'\xd0\x0d\xfe\xed')
           assert dtb_off > 0 and blob[:3] == b'\x1f\x8b\x08', 'Invalid Image.gz-dtb format'
           raw = gzip.decompress(blob[:dtb_off])
           assert b'erofs' in raw, 'Missing EROFS support in decompressed kernel'
+          assert b'modem subsystem failure reason' in raw, 'Missing modem SFR logger string'
           m = re.search(rb'Linux version [^\x00\n]+', raw)
           banner = m.group(0).decode('ascii', 'replace') if m else 'unknown'
-          # Verify RKSU symbols are actually linked into vmlinux
           vmlinux = pathlib.Path('out/vmlinux')
           assert vmlinux.exists(), 'Missing vmlinux'
-          import subprocess
           syms = subprocess.check_output(['llvm-nm', str(vmlinux)], text=True)
           ksu_syms = [ln for ln in syms.splitlines() if 'ksu_' in ln]
-          assert len(ksu_syms) >= 5, f'Expected RKSU symbols in vmlinux, found only {len(ksu_syms)}'
+          susfs_syms = [ln for ln in syms.splitlines() if 'susfs' in ln]
+          assert len(ksu_syms) >= 5, f'Expected KSU symbols in vmlinux, found {len(ksu_syms)}'
+          assert len(susfs_syms) >= 5, f'Expected SUSFS symbols in vmlinux, found {len(susfs_syms)}'
           report = {
               'kernel_repo': 'https://github.com/LKDenchin/LKG_kernel_sdm660.git',
               'kernel_commit': 'b7c1d5ddd42ad80ff4c017a22ff8c6310b049895',
-              'ksu_repo': 'https://github.com/rsuntk/KernelSU.git',
-              'ksu_version': 32733,
+              'ksu_repo': 'https://github.com/LKDenchin/rsuntk-KernelSU.git',
+              'ksu_branch': 'susfs-v1.5.5',
               'defconfig': 'vendor/wayne-oss-perf_defconfig',
               'banner': banner,
               'size': len(blob),
               'sha256': hashlib.sha256(blob).hexdigest(),
               'erofs_verified': True,
-              'rksu_verified': True,
-              'rksu_symbol_count': len(ksu_syms),
+              'ksu_symbol_count': len(ksu_syms),
+              'susfs_symbol_count': len(susfs_syms),
+              'smem421_sfr_enabled': True,
               'hardware_tested': False,
           }
           pathlib.Path('out/build-report.json').write_text(json.dumps(report, indent=2) + '\n')
           print(json.dumps(report, indent=2))
           PY
 
-      - name: Upload EROFS + RKSU kernel artifact
+      - name: Upload EROFS + SUSFS 1.5.5 + SMEM421 kernel artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wayne-lkgeek-4.19.325-erofs-rksu-32733
+          name: wayne-lkgeek-4.19.325-erofs-susfs155-smem421-cubic
           path: |
             out/arch/arm64/boot/Image.gz-dtb
             out/.config
