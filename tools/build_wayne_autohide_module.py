@@ -81,22 +81,27 @@ if [ -n "$SUSFS" ]; then
             "$SUSFS" set_cmdline_or_bootconfig /data/adb/wayne_clean_cmdline.txt >/dev/null 2>&1
         fi
 
-        # Sanitize vendor SELinux text files containing LineageOS labels using world-traversable dir + SUSFS open_redirect
-        CLEAN_DIR="/dev/.wayne_clean_se"
-        mkdir -p "$CLEAN_DIR"
-        chmod 0755 "$CLEAN_DIR"
-        chcon u:object_r:vendor_configs_file:s0 "$CLEAN_DIR" 2>/dev/null || true
-        for sf in /vendor/etc/selinux/vendor_hwservice_contexts /vendor/etc/selinux/plat_pub_versioned.cil /vendor/etc/selinux/vendor_sepolicy.cil.bak /vendor/etc/selinux/vendor_service_contexts; do
-            if [ -f "$sf" ] && grep -iq 'lineage' "$sf" 2>/dev/null; then
-                bn=$(basename "$sf")
-                out="$CLEAN_DIR/$bn"
-                grep -iv 'lineage' "$sf" > "$out" 2>/dev/null
-                chmod 0644 "$out"
-                chcon u:object_r:vendor_configs_file:s0 "$out" 2>/dev/null || true
-                "$SUSFS" add_open_redirect "$sf" "$out" >/dev/null 2>&1
-            fi
-        done
-        "$SUSFS" add_sus_path "$CLEAN_DIR" >/dev/null 2>&1
+        # Sanitize vendor SELinux text files containing LineageOS labels after boot_completed
+        # via bind-mount + SUSFS add_sus_mount (verified: 0 lineage lines & HIDDEN in mountinfo)
+        if [ "$(getprop sys.boot_completed)" = "1" ]; then
+            CLEAN_DIR="/data/adb/wayne_clean_se"
+            mkdir -p "$CLEAN_DIR"
+            chmod 0755 "$CLEAN_DIR"
+            for sf in /vendor/etc/selinux/vendor_hwservice_contexts /vendor/etc/selinux/plat_pub_versioned.cil /vendor/etc/selinux/vendor_sepolicy.cil.bak /vendor/etc/selinux/vendor_service_contexts; do
+                if [ -f "$sf" ] && grep -iq 'lineage' "$sf" 2>/dev/null; then
+                    bn=$(basename "$sf")
+                    out="$CLEAN_DIR/$bn"
+                    grep -iv 'lineage' "$sf" > "$out" 2>/dev/null
+                    if [ -s "$out" ]; then
+                        chmod 0644 "$out"
+                        chcon u:object_r:vendor_configs_file:s0 "$out" 2>/dev/null || true
+                        grep -q " $sf " /proc/mounts 2>/dev/null || mount --bind "$out" "$sf" >/dev/null 2>&1
+                        "$SUSFS" add_sus_mount "$sf" >/dev/null 2>&1
+                    fi
+                fi
+            done
+            "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1
+        fi
 
         # Auto-enable core SUSFS4KSU module hiding flags if installed
         S_CFG="/data/adb/susfs4ksu/config.sh"
