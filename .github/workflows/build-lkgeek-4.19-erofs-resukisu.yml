@@ -129,6 +129,7 @@ jobs:
       - name: Build Image.gz-dtb
         run: |
           make -C kernel_src O="$PWD/out" -j"$(nproc)" ARCH=arm64 \
+            KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=mi-server \
             CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy \
             OBJDUMP=llvm-objdump STRIP=llvm-strip \
             CROSS_COMPILE=aarch64-linux-gnu- \
@@ -148,6 +149,7 @@ jobs:
           assert b'modem subsystem failure reason' in raw, 'Missing modem SFR logger string'
           m = re.search(rb'Linux version [^\x00\n]+', raw)
           banner = m.group(0).decode('ascii', 'replace') if m else 'unknown'
+          assert 'LKGeek' not in banner and 'runner@' not in banner, f'Unexpected custom string in banner: {banner}'
           vmlinux = pathlib.Path('out/vmlinux')
           assert vmlinux.exists(), 'Missing vmlinux'
           syms = subprocess.check_output(['llvm-nm', str(vmlinux)], text=True)

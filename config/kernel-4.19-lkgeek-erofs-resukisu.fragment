@@ -33,6 +33,10 @@ CONFIG_TCP_CONG_CUBIC=y
 CONFIG_DEFAULT_CUBIC=y
 CONFIG_DEFAULT_TCP_CONG="cubic"
 
+# Native stock-style kernel version string (eliminates Tampered kernel without uname/proc_version mismatch)
+CONFIG_LOCALVERSION="-perf-g8f2a1d3c9b4e"
+# CONFIG_LOCALVERSION_AUTO is not set
+
 # Match HyperOS 2 LKGeek-perf camera_v2-oss driver, keep IPA wakelocks & KALLSYMS
 CONFIG_MSMB_CAMERA=y
 CONFIG_MSMB_CAMERA_OSS=y
