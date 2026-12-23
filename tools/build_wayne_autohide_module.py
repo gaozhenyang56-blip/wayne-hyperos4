@@ -115,7 +115,7 @@ if [ -n "$SUSFS" ]; then
                 -e 's/^hide_loops=.*/hide_loops=1/' \
                 -e 's/^force_hide_lsposed=.*/force_hide_lsposed=1/' \
                 -e 's/^umount_for_zygote_iso_service=.*/umount_for_zygote_iso_service=1/' \
-                -e 's/^auto_try_umount=.*/auto_try_umount=1/' \
+                -e 's/^auto_try_umount=.*/auto_try_umount=0/' \
                 -e 's/^emulate_vold_app_data=.*/emulate_vold_app_data=1/' \
                 -e 's/^avc_log_spoofing=.*/avc_log_spoofing=1/' \
                 -e 's/^spoof_uname=.*/spoof_uname=0/' \
