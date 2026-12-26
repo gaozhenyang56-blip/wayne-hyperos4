@@ -463,6 +463,8 @@ def main() -> None:
         '    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 20000\n'
         '    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/up_rate_limit_us 500\n'
         '    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 20000\n'
+        '    chown system system /sys/class/usbpd/usbpd0/select_pdo\n'
+        '    chmod 0664 /sys/class/usbpd/usbpd0/select_pdo\n'
         '    exec u:r:shell:s0 root root -- /system/bin/device_config put activity_manager_native_boot use_freezer true\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec u:r:shell:s0 root root -- /system/bin/sh -c "'
