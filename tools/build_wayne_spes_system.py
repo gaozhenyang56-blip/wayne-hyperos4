@@ -286,10 +286,10 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'persist.sys.miui_animator_sched.sched_threads=2',
             'ro.lmk.use_psi=true',
             'ro.lmk.kill_heaviest_task=true',
-            'ro.lmk.swap_free_low_percentage=20',
-            'ro.lmk.psi_partial_stall_ms=70',
-            'ro.lmk.psi_complete_stall_ms=700',
-            'ro.lmk.thrashing_limit=100',
+            'ro.lmk.swap_free_low_percentage=25',
+            'ro.lmk.psi_partial_stall_ms=50',
+            'ro.lmk.psi_complete_stall_ms=500',
+            'ro.lmk.thrashing_limit=60',
             'ro.lmk.thrashing_limit_decay=25',
             'debug.hwui.use_buffer_age=true',
             'debug.hwui.target_cpu_time_percent=70',
@@ -489,6 +489,8 @@ def main() -> None:
         'echo 128 > /sys/block/mmcblk0/queue/nr_requests 2>/dev/null; '
         'echo 60 > /proc/sys/vm/swappiness 2>/dev/null; '
         'echo 80 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null; '
+        'echo 32768 > /proc/sys/vm/extra_free_kbytes 2>/dev/null; '
+        'echo 125 > /proc/sys/vm/watermark_scale_factor 2>/dev/null; '
         'echo 25000 > /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 2>/dev/null; '
         'echo 25000 > /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 2>/dev/null; '
         'if [ ! -f /data/local/tmp/.wayne_hos4_dexopt_v17_done ]; then '
