@@ -396,7 +396,6 @@ def main() -> None:
         '\n'
         'on post-fs-data\n'
         '    setprop debug.flutter.renderer impelleropengl\n'
-        '    setprop persist.sys.computilityV2.devicelevel 1\n'
         '    setprop persist.sys.background_blur_supported true\n'
         '    setprop persist.sys.background_blur_setting 0\n'
         '    setprop persist.sys.add_blurnoise_supported false\n'
