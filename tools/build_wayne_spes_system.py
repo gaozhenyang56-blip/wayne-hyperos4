@@ -275,7 +275,7 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'persist.sys.miui.camera.boost.enable=false',
             'persist.sys.3rdcamera.boost.enable=false',
             'ro.config.max_starting_bg=3',
-            'ro.sys.fw.bg_apps_limit=24',
+            'ro.sys.fw.bg_apps_limit=12',
             'dalvik.vm.heapgrowthlimit=256m',
             'dalvik.vm.heapsize=512m',
             'dalvik.vm.dex2oat-threads=2',
@@ -459,25 +459,40 @@ def main() -> None:
         '    write /dev/stune/top-app/schedtune.boost 10\n'
         '    write /dev/stune/top-app/schedtune.prefer_idle 1\n'
         '    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/up_rate_limit_us 500\n'
-        '    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 20000\n'
+        '    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 25000\n'
         '    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/up_rate_limit_us 500\n'
-        '    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 20000\n'
+        '    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 25000\n'
+        '    write /sys/block/mmcblk0/queue/scheduler none\n'
+        '    write /sys/block/mmcblk0/queue/iostats 0\n'
+        '    write /sys/block/mmcblk0/queue/read_ahead_kb 128\n'
+        '    write /sys/block/mmcblk0/queue/nr_requests 128\n'
         '    chown system system /sys/class/usbpd/usbpd0/select_pdo\n'
         '    chmod 0664 /sys/class/usbpd/usbpd0/select_pdo\n'
         '    exec u:r:shell:s0 root root -- /system/bin/device_config put activity_manager_native_boot use_freezer true\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec u:r:shell:s0 root root -- /system/bin/sh -c "'
-        'if [ ! -f /data/local/tmp/.wayne_hos4_smooth_v2_done ]; then '
+        'if [ ! -f /data/local/tmp/.wayne_hos4_smooth_v3_done ]; then '
         '/system/bin/pm disable org.codeaurora.ims/org.codeaurora.ims.ImsService >/dev/null 2>&1; '
         '/system/bin/pm disable com.qualcomm.qcrilmsgtunnel >/dev/null 2>&1; '
         '/system/bin/settings put global disable_window_blurs 1; '
-        '/system/bin/settings put global window_animation_scale 0.75; '
-        '/system/bin/settings put global transition_animation_scale 0.75; '
-        '/system/bin/settings put global animator_duration_scale 0.75; '
-        'touch /data/local/tmp/.wayne_hos4_smooth_v2_done; fi"\n'
+        '/system/bin/settings put global window_animation_scale 0; '
+        '/system/bin/settings put global transition_animation_scale 0; '
+        '/system/bin/settings put global animator_duration_scale 0.5; '
+        '/system/bin/settings put global fancy_ime_animations 0; '
+        '/system/bin/settings put system miui_home_animation_rate 2; '
+        'touch /data/local/tmp/.wayne_hos4_smooth_v3_done; fi"\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
+        'sleep 15; '
+        'echo none > /sys/block/mmcblk0/queue/scheduler 2>/dev/null; '
+        'echo 0 > /sys/block/mmcblk0/queue/iostats 2>/dev/null; '
+        'echo 128 > /sys/block/mmcblk0/queue/read_ahead_kb 2>/dev/null; '
+        'echo 128 > /sys/block/mmcblk0/queue/nr_requests 2>/dev/null; '
+        'echo 60 > /proc/sys/vm/swappiness 2>/dev/null; '
+        'echo 80 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null; '
+        'echo 25000 > /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 2>/dev/null; '
+        'echo 25000 > /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 2>/dev/null; '
         'if [ ! -f /data/local/tmp/.wayne_hos4_dexopt_v17_done ]; then '
-        'sleep 25; /system/bin/cmd package compile -m speed -f com.miui.home; '
+        'sleep 10; /system/bin/cmd package compile -m speed -f com.miui.home; '
         '/system/bin/cmd package compile -m speed-profile -a; '
         'touch /data/local/tmp/.wayne_hos4_dexopt_v17_done; fi"\n'
     ).encode('utf-8')
