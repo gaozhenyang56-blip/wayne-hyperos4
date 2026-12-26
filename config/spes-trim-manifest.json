@@ -58,7 +58,8 @@
     "product/app/CatchLog",
     "product/app/AnalyticsCore",
     "product/app/GoogleLocationHistory",
-    "product/app/SoterService"
+    "product/app/SoterService",
+    "system_ext/priv-app/qcrilmsgtunnel"
   ],
   "protected_must_keep": [
     "system/bin/init",
