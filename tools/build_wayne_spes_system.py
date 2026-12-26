@@ -278,7 +278,8 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.sys.fw.bg_apps_limit=24',
             'dalvik.vm.heapgrowthlimit=256m',
             'dalvik.vm.heapsize=512m',
-            'dalvik.vm.dex2oat-threads=4',
+            'dalvik.vm.dex2oat-threads=2',
+            'dalvik.vm.background-dex2oat-threads=2',
             'dalvik.vm.image-dex2oat-threads=4',
             'dalvik.vm.boot-dex2oat-threads=4',
             'persist.sys.miui_animator_sched.bigcores=4-7',
@@ -451,6 +452,7 @@ def main() -> None:
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec u:r:shell:s0 root root -- /system/bin/sh -c "'
         'if [ ! -f /data/local/tmp/.wayne_hos4_smooth_v1_done ]; then '
+        '/system/bin/pm disable org.codeaurora.ims/org.codeaurora.ims.ImsService >/dev/null 2>&1; '
         '/system/bin/settings put global disable_window_blurs 1; '
         '/system/bin/settings put global window_animation_scale 0.75; '
         '/system/bin/settings put global transition_animation_scale 0.75; '
