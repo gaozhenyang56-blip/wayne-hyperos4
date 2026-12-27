@@ -333,7 +333,7 @@
         <transport>hwbinder</transport>
         <fqname>@1.1::IMlipayService/default</fqname>
     </hal>
-    <hal format=hidl>
+    <hal format="hidl">
         <name>android.hardware.secure_element</name>
         <transport>hwbinder</transport>
         <fqname>@1.2::ISecureElement/SIM1</fqname>
