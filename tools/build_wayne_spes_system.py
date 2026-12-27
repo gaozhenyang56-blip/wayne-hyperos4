@@ -280,8 +280,9 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'dalvik.vm.heapsize=512m',
             'dalvik.vm.dex2oat-threads=2',
             'dalvik.vm.background-dex2oat-threads=2',
-            'dalvik.vm.image-dex2oat-threads=4',
-            'dalvik.vm.boot-dex2oat-threads=4',
+            'dalvik.vm.image-dex2oat-threads=6',
+            'dalvik.vm.boot-dex2oat-threads=6',
+            'dalvik.vm.boot-dex2oat-cpu-set=0,1,2,3,4,5,6,7',
             'persist.sys.miui_animator_sched.bigcores=4-7',
             'persist.sys.miui_animator_sched.sched_threads=2',
             'ro.lmk.use_psi=true',
@@ -374,6 +375,9 @@ def main() -> None:
         '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
         '/system/bin/wayne_lights_service '
         '/vendor/bin/hw/android.hardware.lights-service.xiaomi_sdm660\n'
+        '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
+        '/system/etc/wayne/vendor_manifest_omapi.xml '
+        '/vendor/etc/vintf/manifest.xml\n'
         '    restart vendor.light\n'
         '    mount tmpfs tmpfs /vendor/app/mi_connect_service mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MiLinkOS2CN mode=0755,uid=0,gid=0\n'
@@ -471,7 +475,7 @@ def main() -> None:
         '    exec u:r:shell:s0 root root -- /system/bin/device_config put activity_manager_native_boot use_freezer true\n'
         '    exec u:r:shell:s0 root root -- /system/bin/appops set com.xiaomi.market REQUEST_INSTALL_PACKAGES allow\n'
         '    exec u:r:shell:s0 root root -- /system/bin/sh -c "'
-        'if [ ! -f /data/local/tmp/.wayne_hos4_smooth_v3_done ]; then '
+        'if [ ! -f /data/local/tmp/.wayne_hos4_smooth_v4_done ]; then '
         '/system/bin/pm disable org.codeaurora.ims/org.codeaurora.ims.ImsService >/dev/null 2>&1; '
         '/system/bin/pm disable com.qualcomm.qcrilmsgtunnel >/dev/null 2>&1; '
         '/system/bin/settings put global disable_window_blurs 0; '
@@ -480,7 +484,7 @@ def main() -> None:
         '/system/bin/settings put global animator_duration_scale 0.5; '
         '/system/bin/settings put global fancy_ime_animations 0; '
         '/system/bin/settings put system miui_home_animation_rate 2; '
-        'touch /data/local/tmp/.wayne_hos4_smooth_v3_done; fi"\n'
+        'touch /data/local/tmp/.wayne_hos4_smooth_v4_done; fi"\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
         'sleep 15; '
         'echo none > /sys/block/mmcblk0/queue/scheduler 2>/dev/null; '
@@ -538,12 +542,22 @@ def main() -> None:
         '    </privapp-permissions>\n'
         '</permissions>\n'
     ).encode('utf-8')
+    vendor_manifest_omapi_path = ROOT / 'config/wayne-vendor-manifest-omapi.xml'
+    omapi_uicc_perm_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<permissions>\n'
+        '    <feature name="android.hardware.se.omapi.uicc" />\n'
+        '</permissions>\n'
+    ).encode('utf-8')
     overlays: Dict[str, bytes] = {
         'system/etc/vintf/compatibility_matrix.4.xml': args.fcm4.read_bytes(),
         'system/etc/vintf/compatibility_matrix.5.xml': args.fcm5.read_bytes(),
         'system/etc/vintf/compatibility_matrix.device.xml': args.device_matrix.read_bytes(),
         'system/etc/init/wayne_bringup_log.rc': wayne_bringup_rc,
+        'system/etc/permissions/android.hardware.se.omapi.uicc.xml': omapi_uicc_perm_xml,
     }
+    if vendor_manifest_omapi_path.is_file():
+        overlays['system/etc/wayne/vendor_manifest_omapi.xml'] = vendor_manifest_omapi_path.read_bytes()
     if wayne_bpfload_path.is_file():
         overlays['system/bin/wayne_bpfload'] = wayne_bpfload_path.read_bytes()
     if libnetd_w_path.is_file():
@@ -629,6 +643,7 @@ def main() -> None:
                         for block_line in (
                             '    exec - system system -- /system/bin/vdc keymaster earlyBootEnded',
                             '    wait_for_prop keystore.module_hash.sent true',
+                            '    start odsign',
                             '    wait_for_prop odsign.key.done 1',
                             '    wait_for_prop odsign.verification.done 1',
                         ):
@@ -637,13 +652,17 @@ def main() -> None:
                                 if 'earlyBootEnded' in block_line:
                                     repl = '    start logd\n' + repl
                                 rc_txt = rc_txt.replace(block_line, repl, 1)
-                        # Reuse the ART cache on this unencrypted /data device.
-                        # Keep the odsign wait bypass above, then compile before zygote.
+                        # Reuse the ART cache on this unencrypted 4.4 kernel device (no fs-verity):
+                        # disable odsign (which otherwise wipes dalvik-cache on every boot) and run
+                        # odrefresh directly in u:r:odrefresh:s0 once so subsequent boots load boot.oat
+                        # from /data/misc/apexdata/com.android.art/dalvik-cache instead of 160s /memfd dex2oat.
                         old_od = '    # wayne bringup bypass: wait_for_prop odsign.verification.done 1\n    start statsd'
                         new_od = (
                             '    # wayne bringup bypass: wait_for_prop odsign.verification.done 1\n'
                             '    write /proc/sys/net/ipv4/tcp_congestion_control cubic\n'
-                            '    exec - root root -- /apex/com.android.art/bin/odrefresh --compile\n'
+                            '    setprop odsign.key.done 1\n'
+                            '    setprop odsign.verification.done 1\n'
+                            '    exec u:r:odrefresh:s0 root root -- /apex/com.android.art/bin/odrefresh --compile\n'
                             '    setprop odsign.verification.success 1\n'
                             '    start statsd'
                         )
@@ -800,6 +819,18 @@ def main() -> None:
                             1,
                         )
                         data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system/etc/selinux/plat_sepolicy.cil':
+                        # Allow init to execute odrefresh directly under SELinux Enforcing
+                        # (odsign is disabled on 4.4 kernel without fs-verity).
+                        cil_txt = data.decode('utf-8', errors='replace')
+                        cil_add = (
+                            '\n; wayne: allow init -> odrefresh transition (odsign disabled on 4.4 kernel)\n'
+                            '(allow init odrefresh_exec (file (read getattr map execute open)))\n'
+                            '(allow init odrefresh (process (transition)))\n'
+                            '(allow odrefresh init (process (sigchld)))\n'
+                            '(typetransition init odrefresh_exec process odrefresh)\n'
+                        )
+                        data = (cil_txt + cil_add).encode('utf-8')
                     elif child_rel == 'system_ext/etc/selinux/system_ext_property_contexts':
                         # Drop 3 prefixes already defined in wayne's untouched vendor_property_contexts
                         # to prevent Android 17 PropertyInit duplicate-prefix fatal abort.
@@ -936,6 +967,9 @@ def main() -> None:
             elif rel_path == 'system/bin/wayne_lights_service':
                 ti.mode = 0o755
                 ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:hal_light_default_exec:s0'}
+            elif rel_path == 'system/etc/wayne/vendor_manifest_omapi.xml':
+                ti.mode = 0o644
+                ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:vendor_configs_file:s0'}
             elif rel_path == 'system/lib/libmmcamera2_mct_wayne.so':
                 ti.mode = 0o644
                 ti.pax_headers = {'SCHILY.xattr.security.selinux': 'u:object_r:vendor_file:s0'}
