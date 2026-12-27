@@ -30,10 +30,8 @@
     "product/media/theme/MILanProVF.mtz",
     "product/priv-app/MIUIAccessibility",
     "product/priv-app/Backup",
-    "product/priv-app/MIUICloudBackup",
     "product/app/MiuiPasswords",
     "product/app/Healthkit",
-    "product/app/MIUICloudService",
     "product/app/EidService",
     "product/app/SwitchAccess",
     "product/app/com.xiaomi.macro",
@@ -56,7 +54,6 @@
     "product/app/MIUIGuardProvider",
     "product/app/MIUIReporter",
     "product/app/CatchLog",
-    "product/app/AnalyticsCore",
     "product/app/GoogleLocationHistory",
     "product/app/SoterService",
     "system_ext/priv-app/qcrilmsgtunnel"

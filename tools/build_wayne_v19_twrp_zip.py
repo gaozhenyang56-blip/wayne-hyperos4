@@ -23,6 +23,8 @@ import struct
 import subprocess
 import zipfile
 
+import brotli
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EROFS_MAGIC = 0xE0F5E1E2
 STOCK_SYSTEM_LIMIT = 3221225472
@@ -41,6 +43,11 @@ ui_print("================================================");
 ui_print(" ");
 
 show_progress(0.150000, 0);
+ui_print("Unmounting system/vendor if mounted...");
+ifelse(is_mounted("/system"), unmount("/system"));
+ifelse(is_mounted("/system_root"), unmount("/system_root"));
+ifelse(is_mounted("/vendor"), unmount("/vendor"));
+
 ui_print("Flashing firmware images...");
 package_extract_file("firmware-update/mdtpsecapp.mbn", "/dev/block/bootdevice/by-name/mdtpsecapp");
 package_extract_file("firmware-update/cmnlib64.mbn", "/dev/block/bootdevice/by-name/cmnlib64");
@@ -74,8 +81,8 @@ block_image_update("/dev/block/bootdevice/by-name/vendor", package_extract_file(
 
 show_progress(0.500000, 0);
 ui_print("Flashing HyperOS 4 (Android 17) EROFS system image...");
-package_extract_file("system.img", "/dev/block/bootdevice/by-name/system") ||
-  abort("E1001: Failed to flash system image.");
+block_image_update("/dev/block/bootdevice/by-name/system", package_extract_file("system.transfer.list"), "system.new.dat.br", "system.patch.dat") ||
+  abort("E1001: Failed to update system image.");
 
 show_progress(0.100000, 0);
 ui_print("Flashing splash, mdtp, and boot (4.19.325-LKGeek-perf + SUSFS 1.5.5)...");
@@ -136,6 +143,59 @@ def verify_inputs(
         'boot.img': {'size': boot_size, 'sha256': sha256_file(boot_img), 'source': boot_img.name},
         'autohide.zip': {'size': autohide_zip.stat().st_size, 'sha256': sha256_file(autohide_zip)},
     }
+
+
+def build_system_new_dat_br(system_img: pathlib.Path, out_br: pathlib.Path) -> tuple[str, int]:
+    """Stream-compress raw 4K-aligned system.img to system.new.dat.br and build version-4 transfer.list."""
+    sys_size = system_img.stat().st_size
+    assert sys_size % 4096 == 0, f'system.img size {sys_size} is not 4096-byte aligned'
+    total_blocks = sys_size // 4096
+
+    # Build version 4 transfer.list in 4096-block (16 MiB) chunks for smooth TWRP progress
+    lines = ['4', str(total_blocks), '0', '0']
+    chunk_blocks = 4096
+    for start in range(0, total_blocks, chunk_blocks):
+        end = min(start + chunk_blocks, total_blocks)
+        lines.append(f'new 2,{start},{end}')
+    transfer_list = '\n'.join(lines) + '\n'
+
+    print(f'Compressing {system_img.name} ({sys_size:,} bytes, {total_blocks} blocks) -> {out_br.name} (brotli q=1)...')
+    comp = brotli.Compressor(quality=1)
+    src_hash = hashlib.sha256()
+    with system_img.open('rb') as fin, out_br.open('wb') as fout:
+        while True:
+            buf = fin.read(4 * 1024 * 1024)
+            if not buf:
+                break
+            src_hash.update(buf)
+            out = comp.process(buf)
+            if out:
+                fout.write(out)
+        tail = comp.finish()
+        if tail:
+            fout.write(tail)
+
+    br_size = out_br.stat().st_size
+    print(f'  Built {out_br.name}: {br_size:,} bytes ({br_size / (1024**3):.2f} GiB)')
+
+    # Verify brotli roundtrip matches original system.img SHA256 & byte count
+    print(f'Verifying {out_br.name} brotli decompression integrity...')
+    decomp = brotli.Decompressor()
+    chk_hash = hashlib.sha256()
+    chk_bytes = 0
+    with out_br.open('rb') as fin:
+        while True:
+            buf = fin.read(4 * 1024 * 1024)
+            if not buf:
+                break
+            dec = decomp.process(buf)
+            if dec:
+                chk_hash.update(dec)
+                chk_bytes += len(dec)
+    if chk_bytes != sys_size or chk_hash.hexdigest() != src_hash.hexdigest():
+        raise RuntimeError(f'Brotli roundtrip mismatch: {chk_bytes} vs {sys_size}')
+    print(f'  Brotli integrity OK ({chk_bytes:,} bytes, sha256={chk_hash.hexdigest()[:16]}...)')
+    return transfer_list, br_size
 
 
 def split_file(src: pathlib.Path, out_dir: pathlib.Path, part_size: int) -> list[pathlib.Path]:
@@ -203,9 +263,14 @@ def main() -> None:
         print(f'  + boot.img ({args.boot_img.stat().st_size:,} bytes)')
         zdst.write(args.boot_img, arcname='boot.img', compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
 
-        # 5. System image (DEFLATE level 1 shrinks lz4hc EROFS slightly & keeps total archive < 4 GiB!)
-        print(f'  + system.img ({args.system_img.stat().st_size:,} bytes, streaming deflate-1)...')
-        zdst.write(args.system_img, arcname='system.img', compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
+        # 5. System image as block_image_update (system.transfer.list + system.patch.dat + system.new.dat.br)
+        sys_br = args.out_dir / 'system.new.dat.br'
+        sys_tlist, sys_br_size = build_system_new_dat_br(args.system_img, sys_br)
+        zdst.writestr('system.transfer.list', sys_tlist.encode('utf-8'), compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
+        zdst.writestr('system.patch.dat', b'', compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
+        print(f'  + system.new.dat.br ({sys_br_size:,} bytes, STORED)...')
+        zdst.write(sys_br, arcname='system.new.dat.br', compress_type=zipfile.ZIP_STORED)
+        sys_br.unlink(missing_ok=True)
 
     zip_size = out_zip.stat().st_size
     zip_sha = sha256_file(out_zip)
@@ -214,7 +279,7 @@ def main() -> None:
     # Quick ZIP central directory verification
     with zipfile.ZipFile(out_zip, 'r') as zchk:
         names = set(zchk.namelist())
-        for req in ('META-INF/com/google/android/update-binary', 'META-INF/com/google/android/updater-script', 'system.img', 'boot.img', 'vendor.new.dat.br', 'firmware-update/NON-HLOS.bin'):
+        for req in ('META-INF/com/google/android/update-binary', 'META-INF/com/google/android/updater-script', 'system.transfer.list', 'system.patch.dat', 'system.new.dat.br', 'boot.img', 'vendor.new.dat.br', 'firmware-update/NON-HLOS.bin'):
             assert req in names, f'Missing {req} in output ZIP'
 
     # Copy companion AutoHide module

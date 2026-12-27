@@ -383,6 +383,8 @@ def main() -> None:
         '    mount tmpfs tmpfs /vendor/app/MiLinkOS2CN mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MIUIQuickSearchBox mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MIUIAod mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUIScreenshot mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/XiaomiSimActivateService mode=0755,uid=0,gid=0\n'
         '    write /proc/sys/vm/page-cluster 0\n'
         '    mkdir /dev/stune 0755 system system\n'
         '    mount cgroup none /dev/stune schedtune\n'
