@@ -71,6 +71,16 @@ if [ -n "$SUSFS" ]; then
         for hp in /data/media/0/TWRP /sdcard/TWRP /storage/emulated/0/TWRP /data/media/0/Download/advanced /sdcard/Download/advanced /storage/emulated/0/Download/advanced /data/local/tmp/mount_mask /data/adb/ksu /data/adb/modules; do
             [ -e "$hp" ] && "$SUSFS" add_sus_path "$hp" >/dev/null 2>&1
         done
+        for sm in \
+            /vendor/etc/vintf/manifest.xml \
+            /vendor/bin/hw/android.hardware.lights-service.xiaomi_sdm660 \
+            /apex/com.android.tethering/lib64/libservice-connectivity.so \
+            /vendor/app/mi_connect_service \
+            /vendor/app/MiLinkOS2CN \
+            /vendor/app/MIUIQuickSearchBox \
+            /vendor/app/MIUIAod; do
+            "$SUSFS" add_sus_mount "$sm" >/dev/null 2>&1
+        done
         "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1
 
         # Strip androidboot.selinux=permissive from /proc/cmdline via SUSFS cmdline spoof
@@ -103,23 +113,41 @@ if [ -n "$SUSFS" ]; then
             "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1
         fi
 
-        # Auto-enable core SUSFS4KSU module hiding flags if installed
+        # Auto-enable core SUSFS4KSU module hiding flags if installed (recover even if config.sh was truncated to 0 bytes)
         S_CFG="/data/adb/susfs4ksu/config.sh"
-        if [ -f "$S_CFG" ]; then
-            sed -i \
-                -e 's/^susfs_log=.*/susfs_log=0/' \
-                -e 's/^hide_cusrom=.*/hide_cusrom=1/' \
-                -e 's/^hide_vendor_sepolicy=.*/hide_vendor_sepolicy=1/' \
-                -e 's/^hide_compat_matrix=.*/hide_compat_matrix=1/' \
-                -e 's/^spoof_cmdline=.*/spoof_cmdline=1/' \
-                -e 's/^hide_loops=.*/hide_loops=1/' \
-                -e 's/^force_hide_lsposed=.*/force_hide_lsposed=1/' \
-                -e 's/^umount_for_zygote_iso_service=.*/umount_for_zygote_iso_service=1/' \
-                -e 's/^auto_try_umount=.*/auto_try_umount=0/' \
-                -e 's/^emulate_vold_app_data=.*/emulate_vold_app_data=1/' \
-                -e 's/^avc_log_spoofing=.*/avc_log_spoofing=1/' \
-                -e 's/^spoof_uname=.*/spoof_uname=0/' \
-                "$S_CFG" 2>/dev/null
+        if [ -d /data/adb/susfs4ksu ]; then
+            if [ ! -s "$S_CFG" ]; then
+                cat <<'SEOF' > "$S_CFG"
+hide_cusrom=1
+hide_vendor_sepolicy=1
+hide_compat_matrix=1
+spoof_cmdline=1
+hide_loops=1
+force_hide_lsposed=1
+umount_for_zygote_iso_service=1
+emulate_vold_app_data=1
+auto_try_umount=0
+fake_service_list=0
+avc_log_spoofing=1
+spoof_uname=0
+susfs_log=0
+SEOF
+            else
+                sed -i \
+                    -e 's/^susfs_log=.*/susfs_log=0/' \
+                    -e 's/^hide_cusrom=.*/hide_cusrom=1/' \
+                    -e 's/^hide_vendor_sepolicy=.*/hide_vendor_sepolicy=1/' \
+                    -e 's/^hide_compat_matrix=.*/hide_compat_matrix=1/' \
+                    -e 's/^spoof_cmdline=.*/spoof_cmdline=1/' \
+                    -e 's/^hide_loops=.*/hide_loops=1/' \
+                    -e 's/^force_hide_lsposed=.*/force_hide_lsposed=1/' \
+                    -e 's/^umount_for_zygote_iso_service=.*/umount_for_zygote_iso_service=1/' \
+                    -e 's/^auto_try_umount=.*/auto_try_umount=0/' \
+                    -e 's/^emulate_vold_app_data=.*/emulate_vold_app_data=1/' \
+                    -e 's/^avc_log_spoofing=.*/avc_log_spoofing=1/' \
+                    -e 's/^spoof_uname=.*/spoof_uname=0/' \
+                    "$S_CFG" 2>/dev/null
+            fi
         fi
         S_PATH="/data/adb/susfs4ksu/sus_path.txt"
         if [ -f "$S_PATH" ]; then
