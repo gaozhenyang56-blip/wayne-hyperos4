@@ -549,12 +549,28 @@ def main() -> None:
         '    <feature name="android.hardware.se.omapi.uicc" />\n'
         '</permissions>\n'
     ).encode('utf-8')
+    wayne_device_info_json = (
+        '{\n'
+        '  "basic": {\n'
+        '    "cpu": "高通骁龙 660",\n'
+        '    "battery": "3010mAh",\n'
+        '    "camera": "12MP+20MP",\n'
+        '    "screen": "5.99″ LCD",\n'
+        '    "resolution": "2160×1080"\n'
+        '  },\n'
+        '  "camera": {\n'
+        '    "front_camera": "20MP",\n'
+        '    "rear_camera": "12MP+20MP"\n'
+        '  }\n'
+        '}\n'
+    ).encode('utf-8')
     overlays: Dict[str, bytes] = {
         'system/etc/vintf/compatibility_matrix.4.xml': args.fcm4.read_bytes(),
         'system/etc/vintf/compatibility_matrix.5.xml': args.fcm5.read_bytes(),
         'system/etc/vintf/compatibility_matrix.device.xml': args.device_matrix.read_bytes(),
         'system/etc/init/wayne_bringup_log.rc': wayne_bringup_rc,
         'system/etc/permissions/android.hardware.se.omapi.uicc.xml': omapi_uicc_perm_xml,
+        'product/etc/device_info.json': wayne_device_info_json,
     }
     if vendor_manifest_omapi_path.is_file():
         overlays['system/etc/wayne/vendor_manifest_omapi.xml'] = vendor_manifest_omapi_path.read_bytes()
@@ -728,6 +744,40 @@ def main() -> None:
                             1,
                         )
                         data = rc_txt.encode('utf-8')
+                    elif child_rel == 'system_ext/priv-app/Settings/Settings.apk':
+                        # Update My Device version card credit from donor "By hanbal & Jesus" to "By ZHXP"
+                        import zipfile, zlib
+                        old_credit = b'\x24.XPACNXM Beta \n    By hanbal & Jesus\x00'
+                        new_str = b'.XPACNXM Beta\nBy ZHXP'
+                        new_credit = bytes([len(new_str)]) + new_str + b'\x00' * (len(old_credit) - 1 - len(new_str))
+                        zin_buf = io.BytesIO(data)
+                        zout_buf = io.BytesIO()
+                        patched_credit = False
+                        with zipfile.ZipFile(zin_buf, 'r') as zin, zipfile.ZipFile(zout_buf, 'w') as zout:
+                            for info in zin.infolist():
+                                item_bytes = zin.read(info.filename)
+                                if info.filename == 'classes3.dex' and old_credit in item_bytes:
+                                    dex_buf = bytearray(item_bytes)
+                                    c_idx = dex_buf.find(old_credit)
+                                    dex_buf[c_idx:c_idx + len(old_credit)] = new_credit
+                                    dex_buf[12:32] = hashlib.sha1(dex_buf[32:]).digest()
+                                    struct.pack_into('<I', dex_buf, 8, zlib.adler32(dex_buf[12:]) & 0xFFFFFFFF)
+                                    item_bytes = bytes(dex_buf)
+                                    patched_credit = True
+                                ni = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+                                ni.compress_type = info.compress_type
+                                ni.external_attr = info.external_attr
+                                ni.extra = info.extra
+                                if ni.compress_type == zipfile.ZIP_STORED:
+                                    cur_off = zout_buf.tell()
+                                    data_off = cur_off + 30 + len(ni.filename.encode('utf-8')) + len(ni.extra)
+                                    pad = (-data_off) % 4
+                                    if pad:
+                                        ni.extra = ni.extra + (b'\x00' * pad)
+                                zout.writestr(ni, item_bytes, compress_type=ni.compress_type)
+                        if not patched_credit:
+                            raise ValueError('Expected donor credit string in Settings.apk classes3.dex not found')
+                        data = zout_buf.getvalue()
                     elif child_rel == 'system/framework/telephony-common.jar':
                         # Fix external eSIM 15-second SDM660 modem SSR crash loop:
                         # UiccSlot.checkIsEuiccSupported() checks AnswerToReset.isEuiccSupported(),
