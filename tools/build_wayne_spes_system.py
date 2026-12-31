@@ -423,8 +423,8 @@ def main() -> None:
         '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
         '/system/lib64/libservice-connectivity_wayne.so '
         '/apex/com.android.tethering/lib64/libservice-connectivity.so\n'
-        '    exec u:r:shell:s0 root root -- /system/bin/mount -o bind '
-        '/sys/class/power_supply/bms/charge_full_design '
+        '    exec u:r:shell:s0 root root -- /system/bin/mount --bind '
+        '/system/etc/wayne/charge_full_design '
         '/sys/class/power_supply/battery/charge_full_design\n'
         '\n'
         'on property:init.svc.uiboost=running\n'
@@ -576,6 +576,7 @@ def main() -> None:
         'system/etc/vintf/compatibility_matrix.device.xml': args.device_matrix.read_bytes(),
         'system/etc/init/wayne_bringup_log.rc': wayne_bringup_rc,
         'system/etc/permissions/android.hardware.se.omapi.uicc.xml': omapi_uicc_perm_xml,
+        'system/etc/wayne/charge_full_design': b'3010000\n',
         'product/etc/device_info.json': wayne_device_info_json,
     }
     if vendor_manifest_omapi_path.is_file():
