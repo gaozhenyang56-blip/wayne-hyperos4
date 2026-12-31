@@ -239,6 +239,8 @@ def patch_build_prop(raw: bytes, partition: str) -> bytes:
             'ro.vendor.mi_sf.supported_automode_maxfps_list=60',
             'ro.vendor.mi_sf.skip_promtionfps_for_90hz=false',
             'ro.surface_flinger.use_content_detection_for_refresh_rate=false',
+            'ro.vendor.audio.soundtrigger=false',
+            'ro.vendor.audio.soundtrigger.lowpower=false',
             '# wayne Adreno 512 (Vulkan 1.0) + HWC 2.1 compositor & HWUI/Flutter stability',
             'debug.hwui.renderer=skiagl',
             'debug.flutter.renderer=impelleropengl',
@@ -386,6 +388,16 @@ def main() -> None:
         '    mount tmpfs tmpfs /vendor/app/MIUIScreenshot mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/XiaomiSimActivateService mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/Via mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUISecurityCenter mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUISecurityAdd mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MISettings mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUIThemeManager mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUINotificationCenterT mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUIContactsT mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MIUIFileExplorer mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/AutoRegistration mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MiSound mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/MiuiBarrage mode=0755,uid=0,gid=0\n'
         '    write /proc/sys/vm/page-cluster 0\n'
         '    mkdir /dev/stune 0755 system system\n'
         '    mount cgroup none /dev/stune schedtune\n'
@@ -494,6 +506,9 @@ def main() -> None:
         '/system/bin/settings put global animator_duration_scale 0.5; '
         '/system/bin/settings put global fancy_ime_animations 0; '
         '/system/bin/settings put system miui_home_animation_rate 2; '
+        '/system/bin/settings put secure voice_assist_completed 1; '
+        '/system/bin/settings put global voice_assist_completed 1; '
+        '/system/bin/settings put system voice_assist_completed 1; '
         'touch /data/local/tmp/.wayne_hos4_smooth_v4_done; fi"\n'
         '    exec_background u:r:shell:s0 root root -- /system/bin/sh -c "'
         'sleep 15; '

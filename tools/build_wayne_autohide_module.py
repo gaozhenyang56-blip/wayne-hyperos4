@@ -82,6 +82,16 @@ if [ -n "$SUSFS" ]; then
             /vendor/app/MIUIScreenshot \
             /vendor/app/XiaomiSimActivateService \
             /vendor/app/Via \
+            /vendor/app/MIUISecurityCenter \
+            /vendor/app/MIUISecurityAdd \
+            /vendor/app/MISettings \
+            /vendor/app/MIUIThemeManager \
+            /vendor/app/MIUINotificationCenterT \
+            /vendor/app/MIUIContactsT \
+            /vendor/app/MIUIFileExplorer \
+            /vendor/app/AutoRegistration \
+            /vendor/app/MiSound \
+            /vendor/app/MiuiBarrage \
             /sys/class/power_supply/battery/charge_full_design; do
             "$SUSFS" add_sus_mount "$sm" >/dev/null 2>&1
         done
