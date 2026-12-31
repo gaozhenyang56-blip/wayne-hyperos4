@@ -81,7 +81,8 @@ if [ -n "$SUSFS" ]; then
             /vendor/app/MIUIAod \
             /vendor/app/MIUIScreenshot \
             /vendor/app/XiaomiSimActivateService \
-            /vendor/app/Via; do
+            /vendor/app/Via \
+            /sys/class/power_supply/battery/charge_full_design; do
             "$SUSFS" add_sus_mount "$sm" >/dev/null 2>&1
         done
         "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1
