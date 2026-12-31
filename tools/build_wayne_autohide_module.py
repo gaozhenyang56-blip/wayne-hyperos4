@@ -80,7 +80,8 @@ if [ -n "$SUSFS" ]; then
             /vendor/app/MIUIQuickSearchBox \
             /vendor/app/MIUIAod \
             /vendor/app/MIUIScreenshot \
-            /vendor/app/XiaomiSimActivateService; do
+            /vendor/app/XiaomiSimActivateService \
+            /vendor/app/Via; do
             "$SUSFS" add_sus_mount "$sm" >/dev/null 2>&1
         done
         "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1

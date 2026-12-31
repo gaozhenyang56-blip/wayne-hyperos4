@@ -385,6 +385,7 @@ def main() -> None:
         '    mount tmpfs tmpfs /vendor/app/MIUIAod mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/MIUIScreenshot mode=0755,uid=0,gid=0\n'
         '    mount tmpfs tmpfs /vendor/app/XiaomiSimActivateService mode=0755,uid=0,gid=0\n'
+        '    mount tmpfs tmpfs /vendor/app/Via mode=0755,uid=0,gid=0\n'
         '    write /proc/sys/vm/page-cluster 0\n'
         '    mkdir /dev/stune 0755 system system\n'
         '    mount cgroup none /dev/stune schedtune\n'
@@ -748,38 +749,50 @@ def main() -> None:
                         data = rc_txt.encode('utf-8')
                     elif child_rel == 'system_ext/priv-app/Settings/Settings.apk':
                         # Update My Device version card credit from donor "By hanbal & Jesus" to "By ZHXP"
+                        # IN-PLACE inside the uncompressed (ZIP_STORED) classes3.dex so the original
+                        # APK Signing Block v2/v3 ("APK Sig Block 42") and all alignments stay 100% intact!
                         import zipfile, zlib
                         old_credit = b'\x24.XPACNXM Beta \n    By hanbal & Jesus\x00'
                         new_str = b'.XPACNXM Beta\nBy ZHXP'
                         new_credit = bytes([len(new_str)]) + new_str + b'\x00' * (len(old_credit) - 1 - len(new_str))
-                        zin_buf = io.BytesIO(data)
-                        zout_buf = io.BytesIO()
-                        patched_credit = False
-                        with zipfile.ZipFile(zin_buf, 'r') as zin, zipfile.ZipFile(zout_buf, 'w') as zout:
-                            for info in zin.infolist():
-                                item_bytes = zin.read(info.filename)
-                                if info.filename == 'classes3.dex' and old_credit in item_bytes:
-                                    dex_buf = bytearray(item_bytes)
-                                    c_idx = dex_buf.find(old_credit)
-                                    dex_buf[c_idx:c_idx + len(old_credit)] = new_credit
-                                    dex_buf[12:32] = hashlib.sha1(dex_buf[32:]).digest()
-                                    struct.pack_into('<I', dex_buf, 8, zlib.adler32(dex_buf[12:]) & 0xFFFFFFFF)
-                                    item_bytes = bytes(dex_buf)
-                                    patched_credit = True
-                                ni = zipfile.ZipInfo(info.filename, date_time=info.date_time)
-                                ni.compress_type = info.compress_type
-                                ni.external_attr = info.external_attr
-                                ni.extra = info.extra
-                                if ni.compress_type == zipfile.ZIP_STORED:
-                                    cur_off = zout_buf.tell()
-                                    data_off = cur_off + 30 + len(ni.filename.encode('utf-8')) + len(ni.extra)
-                                    pad = (-data_off) % 4
-                                    if pad:
-                                        ni.extra = ni.extra + (b'\x00' * pad)
-                                zout.writestr(ni, item_bytes, compress_type=ni.compress_type)
-                        if not patched_credit:
+                        apk_buf = bytearray(data)
+                        with zipfile.ZipFile(io.BytesIO(data), 'r') as zin:
+                            c3_info = zin.getinfo('classes3.dex')
+                            if c3_info.compress_type != zipfile.ZIP_STORED:
+                                raise ValueError('Expected classes3.dex in Settings.apk to be ZIP_STORED')
+                            lfh_off = c3_info.header_offset
+                            fn_len, ex_len = struct.unpack_from('<HH', apk_buf, lfh_off + 26)
+                            dex_off = lfh_off + 30 + fn_len + ex_len
+                            dex_len = c3_info.file_size
+                        dex_view = bytearray(apk_buf[dex_off:dex_off + dex_len])
+                        c_idx = dex_view.find(old_credit)
+                        if c_idx < 0:
                             raise ValueError('Expected donor credit string in Settings.apk classes3.dex not found')
-                        data = zout_buf.getvalue()
+                        dex_view[c_idx:c_idx + len(old_credit)] = new_credit
+                        dex_view[12:32] = hashlib.sha1(dex_view[32:]).digest()
+                        struct.pack_into('<I', dex_view, 8, zlib.adler32(dex_view[12:]) & 0xFFFFFFFF)
+                        new_crc = zlib.crc32(dex_view) & 0xFFFFFFFF
+                        apk_buf[dex_off:dex_off + dex_len] = dex_view
+                        # Update CRC32 in Local File Header (offset +14)
+                        struct.pack_into('<I', apk_buf, lfh_off + 14, new_crc)
+                        # Update CRC32 in Central Directory entry for classes3.dex
+                        eocd_off = apk_buf.rfind(b'PK\x05\x06')
+                        cd_off = struct.unpack_from('<I', apk_buf, eocd_off + 16)[0]
+                        cd_size = struct.unpack_from('<I', apk_buf, eocd_off + 12)[0]
+                        pos = cd_off
+                        cd_patched = False
+                        while pos < cd_off + cd_size:
+                            assert apk_buf[pos:pos + 4] == b'PK\x01\x02'
+                            nlen, elen, clen = struct.unpack_from('<HHH', apk_buf, pos + 28)
+                            ename = apk_buf[pos + 46:pos + 46 + nlen]
+                            if ename == b'classes3.dex':
+                                struct.pack_into('<I', apk_buf, pos + 16, new_crc)
+                                cd_patched = True
+                                break
+                            pos += 46 + nlen + elen + clen
+                        if not cd_patched:
+                            raise ValueError('Failed to locate classes3.dex in Settings.apk Central Directory')
+                        data = bytes(apk_buf)
                     elif child_rel == 'system/framework/telephony-common.jar':
                         # Fix external eSIM 15-second SDM660 modem SSR crash loop:
                         # UiccSlot.checkIsEuiccSupported() checks AnswerToReset.isEuiccSupported(),
