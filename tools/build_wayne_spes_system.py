@@ -753,8 +753,9 @@ def main() -> None:
                         # APK Signing Block v2/v3 ("APK Sig Block 42") and all alignments stay 100% intact!
                         import zipfile, zlib
                         old_credit = b'\x24.XPACNXM Beta \n    By hanbal & Jesus\x00'
-                        new_str = b'.XPACNXM Beta\nBy ZHXP'
-                        new_credit = bytes([len(new_str)]) + new_str + b'\x00' * (len(old_credit) - 1 - len(new_str))
+                        new_str = b'.XPACNXM Beta \n       By ZHXP       '
+                        assert len(new_str) == 0x24, f'new_str must be exactly 36 bytes for DEX string_data continuity (got {len(new_str)})'
+                        new_credit = bytes([len(new_str)]) + new_str + b'\x00'
                         apk_buf = bytearray(data)
                         with zipfile.ZipFile(io.BytesIO(data), 'r') as zin:
                             c3_info = zin.getinfo('classes3.dex')
