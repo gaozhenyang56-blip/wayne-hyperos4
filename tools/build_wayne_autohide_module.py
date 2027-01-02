@@ -92,7 +92,12 @@ if [ -n "$SUSFS" ]; then
             /vendor/app/AutoRegistration \
             /vendor/app/MiSound \
             /vendor/app/MiuiBarrage \
-            /sys/class/power_supply/battery/charge_full_design; do
+            /sys/class/power_supply/battery/charge_full_design \
+            /vendor/app/VoiceAssistAndroidT \
+            /vendor/app/MIUIPersonalAssistantPhoneOS2NoBeta \
+            /vendor/app/MIUIYellowPage \
+            /vendor/app/CarWith \
+            /vendor/app/MirrorOS2; do
             "$SUSFS" add_sus_mount "$sm" >/dev/null 2>&1
         done
         "$SUSFS" hide_sus_mnts_for_all_procs 1 >/dev/null 2>&1

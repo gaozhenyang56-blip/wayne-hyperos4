@@ -38,7 +38,7 @@ PART_SIZE = 1_900_000_000  # 1.90 GB (< GitHub 2 GiB per-asset limit)
 UPDATER_SCRIPT = """ui_print(" ");
 ui_print("================================================");
 ui_print("  Xiaomi 6X (wayne) - HyperOS 4 (Android 17)    ");
-ui_print("  Version : v1.9 Official Release               ");
+ui_print("  Version : v1.9 Slim (Ultra-Debloated)         ");
 ui_print("  Donor   : spes OS4.0.0.17.XPACNXM (SDK 37)    ");
 ui_print("  Vendor  : HyperOS 2.0.120 (ULKCNXM)           ");
 ui_print("  Kernel  : 4.19.325-LKGeek-perf (SUSFS 1.5.5)  ");
@@ -252,8 +252,8 @@ def main() -> None:
     parser.add_argument('--boot-img', type=pathlib.Path, default=ROOT / 'artifacts/experimental/spes-v1/boot-v1.6-lkgeek-oss-cam-mglru-15w.img')
     parser.add_argument('--autohide-zip', type=pathlib.Path, default=ROOT / 'work/spes/release_v1.7/wayne-hos4-autohide-ksu-module.zip')
     parser.add_argument('--fsck-erofs', type=pathlib.Path, default=ROOT.parent / 'erofs-tools/fsck.erofs.exe')
-    parser.add_argument('--out-dir', type=pathlib.Path, default=ROOT / 'artifacts/releases/v1.9')
-    parser.add_argument('--zip-name', default='wayne-hyperos4-v1.9-twrp-full.zip')
+    parser.add_argument('--out-dir', type=pathlib.Path, default=ROOT / 'artifacts/releases/v1.9-slim')
+    parser.add_argument('--zip-name', default='wayne-hyperos4-v1.9-slim-twrp-full.zip')
     args = parser.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
